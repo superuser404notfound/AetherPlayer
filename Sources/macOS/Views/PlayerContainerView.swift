@@ -15,6 +15,8 @@ struct PlayerContainerView: View {
     @State private var scrubbing = false
     @State private var scrubFraction: Double = 0
     @State private var trackpadScrubbing = false
+    /// Decided once per swipe, so a source that turns live mid-swipe still takes the frame down.
+    @State private var trackpadLiveFrames = false
     @Environment(\.playerWindow) private var window
     private let hideInterval: TimeInterval = 3
     private let tick = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
@@ -102,12 +104,13 @@ struct PlayerContainerView: View {
             let current = trackpadScrubbing ? scrubFraction : model.currentTime / model.duration
             if !trackpadScrubbing {
                 trackpadScrubbing = true
+                trackpadLiveFrames = !model.isLive
                 scrubbing = true
                 model.scrubPreview.prewarm()
             }
             bumpActivity()
             scrubFraction = PlayerTouchInput.scrubFraction(from: current, deltaX: deltaX)
-            if model.isLive {
+            if !trackpadLiveFrames {
                 model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.duration)
             } else {
                 model.scrubPreview.updateLive(seconds: scrubFraction * model.duration,
@@ -116,8 +119,8 @@ struct PlayerContainerView: View {
         case .ended, .cancelled:
             guard trackpadScrubbing else { return }
             if case .ended = event {
-                model.isLive ? model.seek(to: scrubFraction * model.duration)
-                    : model.seekAfterLiveScrub(to: scrubFraction * model.duration)
+                trackpadLiveFrames ? model.seekAfterLiveScrub(to: scrubFraction * model.duration)
+                    : model.seek(to: scrubFraction * model.duration)
             } else {
                 model.cancelLiveScrub()
             }

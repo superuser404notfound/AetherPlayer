@@ -86,7 +86,8 @@ final class ScrubPreviewProvider {
                 guard gen == self.liveGeneration else { return }
                 if let image { self.liveFrame = image }
             }
-            self.liveTask = nil
+            // A task that never ran past a newer endLive must not drop the newer swipe's handle.
+            if gen == self.liveGeneration { self.liveTask = nil }
         }
     }
 
