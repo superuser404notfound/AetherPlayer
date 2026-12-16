@@ -7,6 +7,8 @@ struct PlayerChrome: View {
     @State private var scrubbing = false
     @State private var scrubFraction: Double = 0
     @State private var trackpadScrubbing = false
+    /// Decided once per swipe, so a source that turns live mid-swipe still takes the frame down.
+    @State private var trackpadLiveFrames = false
     @State private var showTracks = false
     @State private var showStats = false
 
@@ -14,6 +16,10 @@ struct PlayerChrome: View {
 
     var body: some View {
         ZStack {
+            // Full-size frames of a trackpad swipe (AetherPlayer#21): over the video, under the subtitles.
+            // Same bounds as the video, which ignores the safe area; inset, the frame sat smaller and shifted.
+            LiveScrubFrameView(model: model)
+                .ignoresSafeArea()
             PlayerGestureCatcher(
                 onToggleControls: { toggleControls() },
                 onSkip: { model.flashHUD($0 >= 0 ? .skipForward : .skipBackward); model.seek(by: $0); bumpActivity() },
@@ -123,7 +129,8 @@ struct PlayerChrome: View {
         }
     }
     /// Two-finger trackpad swipe: brings the chrome up and drives the same scrub state as a drag on
-    /// the bar (knob, timecode, thumbnail), seeking once on release.
+    /// the bar (knob, timecode), seeking once on release. On a file the picture itself follows the
+    /// fingers (AetherPlayer#21); live keeps the thumbnail above the bar.
     private func trackpadScrub(_ event: TrackpadScrubEvent) {
         switch event {
         case .moved(let deltaX):
@@ -131,14 +138,25 @@ struct PlayerChrome: View {
             let current = trackpadScrubbing ? scrubFraction : model.playbackFraction
             if !trackpadScrubbing {
                 trackpadScrubbing = true
+                trackpadLiveFrames = !model.isLive
                 scrubbing = true
                 bumpActivity()
             }
             scrubFraction = PlayerTouchInput.scrubFraction(from: current, deltaX: deltaX)
-            model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.scrubSpanSeconds)
+            if !trackpadLiveFrames {
+                model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.scrubSpanSeconds)
+            } else {
+                model.scrubPreview.updateLive(seconds: scrubFraction * model.duration,
+                                              maxWidth: model.liveScrubFrameWidth)
+            }
         case .ended, .cancelled:
             guard trackpadScrubbing else { return }
-            if case .ended = event { model.seek(toScrubFraction: scrubFraction) }
+            if case .ended = event {
+                trackpadLiveFrames ? model.seekAfterLiveScrub(to: scrubFraction * model.duration)
+                    : model.seek(toScrubFraction: scrubFraction)
+            } else {
+                model.cancelLiveScrub()
+            }
             trackpadScrubbing = false
             scrubbing = false
             model.scrubPreview.clear()

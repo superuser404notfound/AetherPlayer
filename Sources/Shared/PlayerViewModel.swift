@@ -679,6 +679,35 @@ final class PlayerViewModel {
         Task { await engine.seek(to: seconds) }
     }
 
+    /// Ends a trackpad swipe that showed full-size frames (AetherPlayer#21). The last frame stays up
+    /// until the seek has landed, so the picture never jumps back to where the swipe started.
+    func seekAfterLiveScrub(to seconds: Double) {
+        let hold = scrubPreview.endLive()
+        if isEnded {
+            reopen(at: seconds)
+            scrubPreview.clearLive(ifStill: hold)
+            return
+        }
+        Task {
+            await engine.seek(to: seconds)
+            scrubPreview.clearLive(ifStill: hold)
+        }
+    }
+
+    /// Takes the full-size swipe frame down without seeking (a cancelled swipe).
+    func cancelLiveScrub() {
+        scrubPreview.clearLive(ifStill: scrubPreview.endLive())
+    }
+
+    /// Width the full-size swipe frames decode at: the surface in pixels, capped at 1920. Above that a
+    /// frame costs more to scale and draw than the swipe gains from it.
+    var liveScrubFrameWidth: Int { Self.liveScrubFrameWidth(surfaceWidth: pictureSurfaceSize.width) }
+
+    nonisolated static func liveScrubFrameWidth(surfaceWidth: CGFloat) -> Int {
+        let points = surfaceWidth > 0 ? surfaceWidth : 960
+        return Int(min(1920, max(640, points * 2)))
+    }
+
     func selectAudio(engineIndex: Int) {
         engine.selectAudioTrack(index: engineIndex)
     }

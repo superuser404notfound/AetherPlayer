@@ -15,6 +15,10 @@ final class ScrubPreviewProvider {
     /// The frame to draw above the playhead. Nil means "no image".
     private(set) var previewImage: CGImage?
 
+    /// The full-size frame a trackpad swipe shows in place of the video (AetherPlayer#21). Nil means
+    /// the video shows through.
+    private(set) var liveFrame: CGImage?
+
     @ObservationIgnored private var enabled = false
     @ObservationIgnored private var extractor: FrameExtractor?
 
@@ -22,6 +26,11 @@ final class ScrubPreviewProvider {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var prewarmTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
+
+    @ObservationIgnored private var liveTarget: (seconds: Double, maxWidth: Int)?
+    @ObservationIgnored private var liveTask: Task<Void, Never>?
+    @ObservationIgnored private var liveGeneration = 0
+    @ObservationIgnored private var liveActive = false
 
     init() {}
 
@@ -60,6 +69,50 @@ final class ScrubPreviewProvider {
         }
     }
 
+    /// Drive the full-size frame to `seconds`. No debounce: one decode runs at a time and the next one
+    /// takes the newest target, so the picture follows the fingers as fast as frames come out. The
+    /// engine keeps decoding forward from the last frame, so a slow swipe costs a few frames per step.
+    func updateLive(seconds: Double, maxWidth: Int) {
+        guard enabled, let extractor, seconds.isFinite, maxWidth > 0 else { return }
+        liveActive = true
+        liveTarget = (max(seconds, 0), maxWidth)
+        guard liveTask == nil else { return }
+        let gen = liveGeneration
+        liveTask = Task { [weak self] in
+            guard let self else { return }
+            while gen == self.liveGeneration, let target = self.liveTarget {
+                self.liveTarget = nil
+                let image = await extractor.preview(at: target.seconds, maxWidth: target.maxWidth)
+                guard gen == self.liveGeneration else { return }
+                if let image { self.liveFrame = image }
+            }
+            // A task that never ran past a newer endLive must not drop the newer swipe's handle.
+            if gen == self.liveGeneration { self.liveTask = nil }
+        }
+    }
+
+    /// The swipe ended: stop asking for frames but keep the last one up, so the old position does not
+    /// flash before the seek lands. Returns the token `clearLive(ifStill:)` takes.
+    func endLive() -> Int {
+        liveGeneration += 1
+        liveTask?.cancel()
+        liveTask = nil
+        liveTarget = nil
+        liveActive = false
+        return liveGeneration
+    }
+
+    /// Takes the frame down, unless another swipe started since `endLive()` handed out `token`.
+    func clearLive(ifStill token: Int) {
+        guard Self.liveFrameComesDown(token: token, current: liveGeneration, swipeActive: liveActive) else { return }
+        liveFrame = nil
+    }
+
+    /// A seek that lands after the next swipe began must not take that swipe's frame down.
+    nonisolated static func liveFrameComesDown(token: Int, current: Int, swipeActive: Bool) -> Bool {
+        token == current && !swipeActive
+    }
+
     /// Clear the visible image but keep the extractor (cheap re-show on the
     /// next scrub). Call on commit / cancel / hide.
     func clear() {
@@ -71,6 +124,8 @@ final class ScrubPreviewProvider {
     /// Full teardown for end of session. Drops the extractor reference;
     /// `PlayerViewModel` owns the extractor's `shutdown()`.
     func reset() {
+        _ = endLive()
+        liveFrame = nil
         loadTask?.cancel()
         loadTask = nil
         prewarmTask?.cancel()

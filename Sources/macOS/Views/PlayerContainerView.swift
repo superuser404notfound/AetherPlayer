@@ -15,6 +15,8 @@ struct PlayerContainerView: View {
     @State private var scrubbing = false
     @State private var scrubFraction: Double = 0
     @State private var trackpadScrubbing = false
+    /// Decided once per swipe, so a source that turns live mid-swipe still takes the frame down.
+    @State private var trackpadLiveFrames = false
     @Environment(\.playerWindow) private var window
     private let hideInterval: TimeInterval = 3
     private let tick = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
@@ -27,6 +29,8 @@ struct PlayerContainerView: View {
             AetherPlayerSurface(engine: model.engine)
                 // Fill (Auto) greys out against the window it is shown in (Sodalite#118).
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { model.pictureSurfaceSize = $0 }
+
+            LiveScrubFrameView(model: model)
 
             // Click layer above the surface: single click = play/pause,
             // double click = fullscreen. The single click waits for the double
@@ -90,8 +94,9 @@ struct PlayerContainerView: View {
         if !controlsVisible { withAnimation { controlsVisible = true } }
     }
 
-    /// Two-finger trackpad swipe over the picture: brings the bar up and drives the same scrub state as
-    /// a drag on it (knob, timecode, thumbnail), seeking once the fingers lift.
+    /// Two-finger trackpad or Magic Mouse swipe over the picture: brings the bar up and drives the same
+    /// scrub state as a drag on it (knob, timecode), seeking once the fingers lift. On a file the picture
+    /// itself follows the fingers (AetherPlayer#21); live keeps the thumbnail above the bar.
     private func trackpadScrub(_ event: TrackpadScrubEvent) {
         switch event {
         case .moved(let deltaX):
@@ -99,15 +104,26 @@ struct PlayerContainerView: View {
             let current = trackpadScrubbing ? scrubFraction : model.currentTime / model.duration
             if !trackpadScrubbing {
                 trackpadScrubbing = true
+                trackpadLiveFrames = !model.isLive
                 scrubbing = true
                 model.scrubPreview.prewarm()
             }
             bumpActivity()
             scrubFraction = PlayerTouchInput.scrubFraction(from: current, deltaX: deltaX)
-            model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.duration)
+            if !trackpadLiveFrames {
+                model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.duration)
+            } else {
+                model.scrubPreview.updateLive(seconds: scrubFraction * model.duration,
+                                              maxWidth: model.liveScrubFrameWidth)
+            }
         case .ended, .cancelled:
             guard trackpadScrubbing else { return }
-            if case .ended = event { model.seek(to: scrubFraction * model.duration) }
+            if case .ended = event {
+                trackpadLiveFrames ? model.seekAfterLiveScrub(to: scrubFraction * model.duration)
+                    : model.seek(to: scrubFraction * model.duration)
+            } else {
+                model.cancelLiveScrub()
+            }
             trackpadScrubbing = false
             scrubbing = false
             model.scrubPreview.clear()
