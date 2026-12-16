@@ -14,6 +14,8 @@ struct PlayerChrome: View {
 
     var body: some View {
         ZStack {
+            // Full-size frames of a trackpad swipe (AetherPlayer#21): over the video, under the subtitles.
+            LiveScrubFrameView(model: model)
             PlayerGestureCatcher(
                 onToggleControls: { toggleControls() },
                 onSkip: { model.flashHUD($0 >= 0 ? .skipForward : .skipBackward); model.seek(by: $0); bumpActivity() },
@@ -123,7 +125,8 @@ struct PlayerChrome: View {
         }
     }
     /// Two-finger trackpad swipe: brings the chrome up and drives the same scrub state as a drag on
-    /// the bar (knob, timecode, thumbnail), seeking once on release.
+    /// the bar (knob, timecode), seeking once on release. On a file the picture itself follows the
+    /// fingers (AetherPlayer#21); live keeps the thumbnail above the bar.
     private func trackpadScrub(_ event: TrackpadScrubEvent) {
         switch event {
         case .moved(let deltaX):
@@ -135,10 +138,20 @@ struct PlayerChrome: View {
                 bumpActivity()
             }
             scrubFraction = PlayerTouchInput.scrubFraction(from: current, deltaX: deltaX)
-            model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.scrubSpanSeconds)
+            if model.isLive {
+                model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.scrubSpanSeconds)
+            } else {
+                model.scrubPreview.updateLive(seconds: scrubFraction * model.duration,
+                                              maxWidth: model.liveScrubFrameWidth)
+            }
         case .ended, .cancelled:
             guard trackpadScrubbing else { return }
-            if case .ended = event { model.seek(toScrubFraction: scrubFraction) }
+            if case .ended = event {
+                model.isLive ? model.seek(toScrubFraction: scrubFraction)
+                    : model.seekAfterLiveScrub(to: scrubFraction * model.duration)
+            } else {
+                model.cancelLiveScrub()
+            }
             trackpadScrubbing = false
             scrubbing = false
             model.scrubPreview.clear()

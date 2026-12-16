@@ -28,6 +28,8 @@ struct PlayerContainerView: View {
                 // Fill (Auto) greys out against the window it is shown in (Sodalite#118).
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { model.pictureSurfaceSize = $0 }
 
+            LiveScrubFrameView(model: model)
+
             // Click layer above the surface: single click = play/pause,
             // double click = fullscreen. The single click waits for the double
             // to fail so a double-click does not also toggle playback.
@@ -90,8 +92,9 @@ struct PlayerContainerView: View {
         if !controlsVisible { withAnimation { controlsVisible = true } }
     }
 
-    /// Two-finger trackpad swipe over the picture: brings the bar up and drives the same scrub state as
-    /// a drag on it (knob, timecode, thumbnail), seeking once the fingers lift.
+    /// Two-finger trackpad or Magic Mouse swipe over the picture: brings the bar up and drives the same
+    /// scrub state as a drag on it (knob, timecode), seeking once the fingers lift. On a file the picture
+    /// itself follows the fingers (AetherPlayer#21); live keeps the thumbnail above the bar.
     private func trackpadScrub(_ event: TrackpadScrubEvent) {
         switch event {
         case .moved(let deltaX):
@@ -104,10 +107,20 @@ struct PlayerContainerView: View {
             }
             bumpActivity()
             scrubFraction = PlayerTouchInput.scrubFraction(from: current, deltaX: deltaX)
-            model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.duration)
+            if model.isLive {
+                model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.duration)
+            } else {
+                model.scrubPreview.updateLive(seconds: scrubFraction * model.duration,
+                                              maxWidth: model.liveScrubFrameWidth)
+            }
         case .ended, .cancelled:
             guard trackpadScrubbing else { return }
-            if case .ended = event { model.seek(to: scrubFraction * model.duration) }
+            if case .ended = event {
+                model.isLive ? model.seek(to: scrubFraction * model.duration)
+                    : model.seekAfterLiveScrub(to: scrubFraction * model.duration)
+            } else {
+                model.cancelLiveScrub()
+            }
             trackpadScrubbing = false
             scrubbing = false
             model.scrubPreview.clear()
