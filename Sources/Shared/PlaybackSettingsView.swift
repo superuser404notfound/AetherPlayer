@@ -25,6 +25,9 @@ struct PlaybackSettingsView<Footer: View>: View {
     // AetherEngine#846 and #1039, off by default; see UpscalingSetting.
     @AppStorage(UpscalingSetting.enabledKey) private var enhancedUpscaling = false
     @AppStorage(UpscalingSetting.lineArtKey) private var lineArtUpscaling = false
+    #if os(macOS)
+    @AppStorage(StartFullScreenSetting.defaultsKey) private var startsInFullScreen = false
+    #endif
     // Sodalite#118, Original by default; see PictureSizeSetting.
     @AppStorage(PictureSizeSetting.defaultsKey) private var pictureSize = PictureSizeSetting.original
     // AetherEngine#731, on by default; see TrueHDAtmosSetting.
@@ -171,6 +174,12 @@ struct PlaybackSettingsView<Footer: View>: View {
 
         Toggle("Compose Dolby Vision on this display", isOn: $forceDolbyVision)
         caption(String(localized: "Experimental. No Mac reports a Dolby Vision display, so a Profile 8.1 source plays as its HDR10 base layer and the per-frame metadata is discarded. This hands the composition to AVPlayer instead. On a display without the headroom for it, expect a shifted or washed-out picture; turn it back off and reopen the file. Applies to the next file you open."))
+        #endif
+
+        #if os(macOS)
+        divider()
+
+        Toggle("Open player windows in full screen", isOn: $startsInFullScreen)
         #endif
 
         divider()

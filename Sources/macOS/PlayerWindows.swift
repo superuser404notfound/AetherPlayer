@@ -12,6 +12,8 @@ final class PlayerSession {
     /// Files handed to this window that are still opening. `hasMedia` turns true only once a load
     /// lands, so without this a burst of Finder opens would read the same window as empty twice.
     @ObservationIgnored private var opening = 0
+    /// True once this window has had its chance to open in full screen.
+    @ObservationIgnored private var startedFullScreen = false
     var showOpenURLSheet = false
     var alwaysOnTop = false {
         didSet { window?.level = alwaysOnTop ? .floating : .normal }
@@ -65,6 +67,20 @@ final class PlayerSession {
         if let window { FullScreenTransition.install(on: window) }
         PlayerWindowRegistry.shared.activate(self)
         model.claimNowPlaying()
+        startFullScreenIfWanted()
+    }
+
+    /// Waits for the window to be key: only then does it have its SwiftUI delegate, which the animated
+    /// transition needs. The next run loop turn, because AppKit drops a toggle from inside the
+    /// notification while the window is still being ordered in.
+    private func startFullScreenIfWanted() {
+        guard !startedFullScreen else { return }
+        startedFullScreen = true
+        guard StartFullScreenSetting.isOn() else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let window = self?.window, window.isVisible, !window.styleMask.contains(.fullScreen) else { return }
+            window.toggleFullScreen(nil)
+        }
     }
 
     private func close() {
@@ -200,6 +216,12 @@ final class FinderOpenEvents: NSObject {
         guard list.numberOfItems > 0 else { return [list.fileURLValue].compactMap { $0 } }
         return (1...list.numberOfItems).compactMap { list.atIndex($0)?.fileURLValue }
     }
+}
+
+/// Opens every new player window in full screen (AetherPlayer#17). Off by default.
+enum StartFullScreenSetting {
+    static let defaultsKey = "window.startsInFullScreen"
+    static func isOn(in defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: defaultsKey) }
 }
 
 enum PlayerWindowID {
