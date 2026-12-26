@@ -36,7 +36,7 @@ if [ "$ENGINE_CURRENT" -eq 0 ]; then
 fi
 
 # Cascade transitive deps, the way Sodalite's script already does. The engine
-# pins FFmpegBuild by exact commit in its own Package.resolved, but SwiftPM
+# pins FFmpegBuild-SPM by exact commit in its own Package.resolved, but SwiftPM
 # never reads a dependency's Package.resolved, only the root's, and
 # -resolvePackageDependencies keeps an existing pin that still satisfies the
 # version range. So an engine release that carries a new decoder arrives here
@@ -44,7 +44,7 @@ fi
 # libavcodec, FFmpegBuild 2.4.0 has no qtrle decoder, and the file fails a step
 # later than before. Runs even when the engine pin is already current, since
 # that is exactly the state this drifts into.
-for DEP in ffmpegbuild; do
+for DEP in ffmpegbuild-spm; do
     ENGINE_DEP_SHA=$(python3 -c "
 import json, sys
 try:
