@@ -51,7 +51,7 @@ private extension View {
     /// capsule would sit on the tab bar.
     func openingIndicator(_ model: PlayerViewModel) -> some View {
         overlay(alignment: .bottom) {
-            if model.state == .loading && !model.hasMedia {
+            if model.isOpening {
                 HStack(spacing: 12) {
                     ProgressView()
                     Text("Opening stream…")
@@ -64,6 +64,6 @@ private extension View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: model.state == .loading)
+        .animation(.easeInOut(duration: 0.2), value: model.isOpening)
     }
 }

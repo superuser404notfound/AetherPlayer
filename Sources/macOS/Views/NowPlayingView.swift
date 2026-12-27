@@ -64,6 +64,9 @@ struct NowPlayingView: View {
         }
         switch event.keyCode {
         case 49: model.primaryAction(); return true              // Space
+        case 37: model.pressABLoop(); return true                // L
+        case 123 where event.modifierFlags.contains(.shift): model.stepChapter(forward: false); return true
+        case 124 where event.modifierFlags.contains(.shift): model.stepChapter(forward: true); return true
         case 123: model.seek(by: -10); return true               // Left
         case 124: model.seek(by: 10); return true                // Right
         case 126: model.adjustVolume(by: 0.05); return true      // Up

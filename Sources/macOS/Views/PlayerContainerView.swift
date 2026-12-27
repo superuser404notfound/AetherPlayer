@@ -100,8 +100,8 @@ struct PlayerContainerView: View {
     private func trackpadScrub(_ event: TrackpadScrubEvent) {
         switch event {
         case .moved(let deltaX):
-            guard model.duration > 0 else { return }
-            let current = trackpadScrubbing ? scrubFraction : model.currentTime / model.duration
+            guard model.scrubSpanSeconds > 0 else { return }
+            let current = trackpadScrubbing ? scrubFraction : model.playbackFraction
             if !trackpadScrubbing {
                 trackpadScrubbing = true
                 trackpadLiveFrames = !model.isLive
@@ -111,7 +111,7 @@ struct PlayerContainerView: View {
             bumpActivity()
             scrubFraction = PlayerTouchInput.scrubFraction(from: current, deltaX: deltaX)
             if !trackpadLiveFrames {
-                model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.duration)
+                model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.scrubSpanSeconds)
             } else {
                 model.scrubPreview.updateLive(seconds: scrubFraction * model.duration,
                                               maxWidth: model.liveScrubFrameWidth)
@@ -120,7 +120,7 @@ struct PlayerContainerView: View {
             guard trackpadScrubbing else { return }
             if case .ended = event {
                 trackpadLiveFrames ? model.seekAfterLiveScrub(to: scrubFraction * model.duration)
-                    : model.seek(to: scrubFraction * model.duration)
+                    : model.seek(toScrubFraction: scrubFraction)
             } else {
                 model.cancelLiveScrub()
             }
@@ -157,6 +157,8 @@ struct PlayerContainerView: View {
             case "]": model.stepRateFaster(); return true
             case "[": model.stepRateSlower(); return true
             case "\\": model.resetRate(); return true
+            case ",": model.stepFrame(forward: false); return true
+            case ".": model.stepFrame(forward: true); return true
             default: break
             }
         }
@@ -173,6 +175,8 @@ struct PlayerContainerView: View {
             ensureFolderThenAdvance(next: true); bumpActivity(); return true
         case 123 where event.modifierFlags.contains(.command):          // Cmd+Left = previous
             ensureFolderThenAdvance(next: false); bumpActivity(); return true
+        case 123 where event.modifierFlags.contains(.shift): model.stepChapter(forward: false); return true
+        case 124 where event.modifierFlags.contains(.shift): model.stepChapter(forward: true); return true
         case 123: model.seek(by: -10); bumpActivity(); return true      // Left
         case 124: model.seek(by: 10); bumpActivity(); return true       // Right
         case 126: model.adjustVolume(by: 0.05); bumpActivity(); return true  // Up
@@ -184,6 +188,10 @@ struct PlayerContainerView: View {
         // what someone matching lip movement by ear needs.
         case 38: model.adjustAudioDelay(by: -AudioDelay.step); return true   // J
         case 40: model.adjustAudioDelay(by: AudioDelay.step); return true    // K
+        case 5:  model.adjustSubtitleDelay(by: -SubtitleDelay.step); return true  // G
+        case 4:  model.adjustSubtitleDelay(by: SubtitleDelay.step); return true   // H
+        case 37: model.pressABLoop(); return true                       // L
+        case 35: model.togglePictureInPicture?(); return true           // P
         default: return false
         }
     }
@@ -197,7 +205,8 @@ struct PlayerContainerView: View {
             Task { if next { await model.playNext() } else { await model.playPrevious() } }
             return
         }
-        guard let current = model.loadedURL else { return }
+        // Nothing on a server has a folder on this Mac to ask for.
+        guard let current = model.loadedURL, current.isFileURL else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true

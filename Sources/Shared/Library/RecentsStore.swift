@@ -23,7 +23,7 @@ final class RecentsStore {
     /// Insert or refresh an entry, moving it to the front and capping the list.
     func record(url: URL, bookmarkData: Data, duration: Double) {
         guard PlaybackHistory.isEnabled(defaults) else { return }
-        let id = url.standardizedFileURL.path
+        let id = RecentItem.id(for: url)
         var existing = items.first { $0.id == id }
         items.removeAll { $0.id == id }
         if existing != nil {
@@ -42,9 +42,13 @@ final class RecentsStore {
         save()
     }
 
+    func record(share url: URL, duration: Double) {
+        record(url: url, bookmarkData: Data(), duration: duration)
+    }
+
     func updatePosition(_ position: Double, duration: Double, for url: URL) {
         guard PlaybackHistory.isEnabled(defaults) else { return }
-        let id = url.standardizedFileURL.path
+        let id = RecentItem.id(for: url)
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         items[i].lastPositionSeconds = position
         if duration > 0 { items[i].duration = duration }
@@ -52,13 +56,13 @@ final class RecentsStore {
     }
 
     func position(for url: URL) -> (position: Double, duration: Double)? {
-        let id = url.standardizedFileURL.path
+        let id = RecentItem.id(for: url)
         guard let item = items.first(where: { $0.id == id }) else { return nil }
         return (item.lastPositionSeconds, item.duration)
     }
 
     func markFinished(_ url: URL) {
-        let id = url.standardizedFileURL.path
+        let id = RecentItem.id(for: url)
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         items[i].lastPositionSeconds = 0
         save()

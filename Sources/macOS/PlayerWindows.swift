@@ -14,13 +14,15 @@ final class PlayerSession {
     @ObservationIgnored private var opening = 0
     /// True once this window has had its chance to open in full screen.
     @ObservationIgnored private var startedFullScreen = false
-    var showOpenURLSheet = false
+    var sheet: PlayerSheet?
+    @ObservationIgnored private let pictureInPicture = MacPictureInPicture()
     var alwaysOnTop = false {
         didSet { window?.level = alwaysOnTop ? .floating : .normal }
     }
 
     init(model: PlayerViewModel) {
         self.model = model
+        pictureInPicture.attach(to: model) { [weak self] in self?.window }
     }
 
     /// Nothing playing and nothing on its way: a Finder open may take this window.
@@ -86,6 +88,7 @@ final class PlayerSession {
     private func close() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        pictureInPicture.detach()
         model.stop()
         PlayerWindowRegistry.shared.unregister(self)
     }
@@ -273,11 +276,13 @@ struct PlayerWindowView: View {
     var body: some View {
         Group {
             if let session {
-                ContentView(model: session.model) {
-                    session.showOpenURLSheet = true
-                }
-                .sheet(isPresented: Bindable(session).showOpenURLSheet) {
-                    OpenURLSheet(model: session.model)
+                ContentView(model: session.model) { session.sheet = $0 }
+                .sheet(item: Bindable(session).sheet) { sheet in
+                    switch sheet {
+                    case .url: OpenURLSheet(model: session.model)
+                    case .shares: BrowserSheet { NetworkSharesView(model: session.model) { session.sheet = nil } }
+                    case .channels: BrowserSheet { ChannelListsView(model: session.model) { session.sheet = nil } }
+                    }
                 }
                 .environment(\.playerWindow, windowRef.window)
             } else if engineFailed {

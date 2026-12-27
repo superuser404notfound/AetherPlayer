@@ -5,6 +5,7 @@ struct OpenURLSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var openAsLive = false
+    @State private var channelList: ChannelListSource?
     private var validURL: URL? { MediaURLValidation.normalized(text) }
 
     var body: some View {
@@ -19,13 +20,18 @@ struct OpenURLSheet: View {
                 Toggle("Live stream (tuner / IPTV)", isOn: $openAsLive)
             }
             .navigationTitle("Open URL")
+            .navigationDestination(item: $channelList) { list in
+                ChannelsView(model: model, source: list, offersSaving: true) { dismiss() }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Play") {
-                        if let url = validURL {
+                        if let url = validURL, M3U.looksLikeList(url) {
+                            channelList = ChannelListSource(name: url.host ?? "", url: url)
+                        } else if let url = validURL {
                             Task { await model.open(url: url, forceLive: openAsLive) }
                             dismiss()
                         }

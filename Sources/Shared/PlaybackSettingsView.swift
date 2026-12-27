@@ -52,6 +52,10 @@ struct PlaybackSettingsView<Footer: View>: View {
     @AppStorage(SubtitleAppearanceKey.position) private var subtitlePosition = SubtitlePosition.standard
     @AppStorage(SubtitleAppearanceKey.embeddedStyles) private var embeddedASSStyles = true
 
+    @AppStorage(LanguageSetting.audioKey) private var audioLanguage = LanguageSetting.none
+    @AppStorage(LanguageSetting.subtitleKey) private var subtitleLanguage = LanguageSetting.none
+    @AppStorage(SubtitleFiles.showsAutomaticallyKey) private var showsSubtitleFiles = true
+
     @AppStorage(PlaybackHistory.enabledKey) private var historyEnabled = true
     @State private var confirmingClearHistory = false
 
@@ -100,6 +104,10 @@ struct PlaybackSettingsView<Footer: View>: View {
 
     @ViewBuilder
     private var sections: some View {
+        languageSection
+
+        divider()
+
         Picker("Multichannel audio", selection: $audioBridgeMode) {
             ForEach(AudioBridgeMode.allCases, id: \.rawValue) { mode in
                 Text(AudioBridgeSetting.label(mode)).tag(mode.rawValue)
@@ -189,6 +197,28 @@ struct PlaybackSettingsView<Footer: View>: View {
         divider()
 
         historySection
+    }
+
+    @ViewBuilder
+    private var languageSection: some View {
+        Section("Languages") {
+            Picker("Preferred audio language", selection: $audioLanguage) {
+                Text("File default").tag(LanguageSetting.none)
+                languageChoices
+            }
+            Picker("Preferred subtitle language", selection: $subtitleLanguage) {
+                Text("Off").tag(LanguageSetting.none)
+                languageChoices
+            }
+            Toggle("Show a subtitle file next to the video", isOn: $showsSubtitleFiles)
+            caption(String(localized: "Picks the matching track when a file opens. A file named like the video, such as Film.srt next to Film.mkv, is found by itself. Applies to the next file you open."))
+        }
+    }
+
+    @ViewBuilder
+    private var languageChoices: some View {
+        Text("System language").tag(LanguageSetting.system)
+        ForEach(LanguageSetting.sortedCodes(), id: \.self) { Text(verbatim: LanguageSetting.name($0)).tag($0) }
     }
 
     @ViewBuilder

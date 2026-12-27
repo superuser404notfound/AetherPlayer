@@ -33,6 +33,16 @@ struct OpenView: View {
                 Button { showURLSheet = true } label: {
                     Label("Open URL", systemImage: "link")
                 }
+                NavigationLink {
+                    NetworkSharesView(model: model)
+                } label: {
+                    Label("Network Shares", systemImage: "externaldrive.connected.to.line.below")
+                }
+                NavigationLink {
+                    ChannelListsView(model: model)
+                } label: {
+                    Label("Channel Lists", systemImage: "list.and.film")
+                }
             }
             .navigationTitle("Open")
         }

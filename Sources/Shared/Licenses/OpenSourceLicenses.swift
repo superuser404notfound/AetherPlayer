@@ -40,6 +40,13 @@ enum OpenSourceLicenses {
                 textResource: "LicenseText-dav1d"
             ),
             OpenSourceComponent(
+                name: "SMBClient",
+                licenseName: "MIT",
+                url: "https://github.com/kishikawakatsumi/SMBClient",
+                notice: "Copyright (c) 2024 Kishikawa Katsumi",
+                textResource: "LicenseText-MIT"
+            ),
+            OpenSourceComponent(
                 name: "zimg",
                 licenseName: "WTFPL",
                 url: "https://github.com/sekrit-twc/zimg",

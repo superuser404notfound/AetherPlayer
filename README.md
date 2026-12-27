@@ -29,9 +29,10 @@
 - **Plays almost anything, as it is.** MKV, MP4, AVI, WMV, FLV, transport streams and more, with HEVC, H.264, AV1, VP9 and VC-1 video, decoded in hardware where the Mac or iPhone can and in software where it cannot. No conversion step, no transcoding server.
 - **HDR and Dolby Vision.** HDR10, HDR10+, HLG and Dolby Vision play in HDR on a display that can show it. An iPhone or iPad with an HDR screen plays Dolby Vision as such; a Mac reports no Dolby Vision display, so there it plays the HDR10 base layer, with an experimental switch for the full composition. A UHD Blu-ray Dolby Vision copy with a full enhancement layer (Profile 7 FEL) keeps the disc's own mapping, and the enhancement layer's brightness is folded in scene by scene, which brings the picture much closer to the disc than a plain single-layer conversion.
 - **Lossless height channels from TrueHD and DTS:X.** The heights of a Blu-ray soundtrack are kept in a bed for your speaker layout (9.1.6 by default), handed to the system as lossless PCM and played as spatial audio, on AirPods or on the built-in speakers. Needs macOS or iOS 26.
-- **Every track.** Switch audio and subtitle tracks while playing (audio description tracks are marked as such), attach an `.srt`, and draw ASS/SSA subtitles with their own fonts and placement.
+- **Every track.** Switch audio and subtitle tracks while playing (audio description tracks are marked as such), show two subtitles at once, shift them in time, and draw ASS/SSA subtitles with their own fonts and placement.
 - **Disc images.** A decrypted DVD-Video or Blu-ray `.iso` opens with its titles and chapters.
-- **Files, folders and URLs.** Open from Finder or the Files app, step through a folder, or paste an `http`/`https` URL, live IPTV streams included.
+- **Files, folders, shares and URLs.** Open from Finder or the Files app, step through a folder, browse an SMB share, or paste an `http`/`https` URL.
+- **Live TV.** Load an M3U channel list, rewind up to 30 minutes, and record a channel to a file.
 - **In 26 languages, with no account and no tracking.**
 
 ## Install
@@ -50,7 +51,20 @@
 - **Binaural for headphones.** Speakers has a fourth choice, Headphones. It turns 5.1, 7.1 and the height channels of TrueHD and DTS:X into stereo that sounds around you instead of inside your head, using Apple's spatial mixer with a head-related transfer function (HRTF) and no head tracking. The result is plain stereo, so it works on any headphones, Bluetooth included. With the height channel setting on, the heights stay in. Not meant for speakers.
 - **LFE in stereo downmix.** With Speakers on Stereo, this switch mixes the .1 bass channel into left and right instead of dropping it, for a 2.1 system whose subwoofer hangs off a stereo amp. It appears once Stereo is picked.
 - **Audio and subtitle track switching** from the menu bar or the tracks popover, with an "Off" option for subtitles. Drop an `.srt` onto a playing video to attach it as a sidecar track, and pick the subtitle size from the Window menu.
+- **Preferred languages.** Settings picks the audio and the subtitle language a file starts in, or follows the system language. A file without a match starts with its own default.
+- **Subtitle files next to the video.** `Film.srt` next to `Film.mkv` shows by itself, unless your subtitle language picked another track (switch in Settings). Names with a language such as `Film.de.srt` are read too when you open the folder or a network share. The Mac's sandbox does not let the app see those next to a file opened on its own.
+- **Two subtitles at once.** *Second Subtitle* in the tracks popover and the Subtitles menu shows another text track at the top of the picture. Bitmap subtitles (PGS, DVB) can only be the first one.
+- **Subtitle delay.** G and H show the subtitles a tenth of a second earlier or later, up to a minute. The tracks popover also moves them by whole seconds. The value belongs to the file and starts at zero with the next one.
 - **Subtitle appearance.** Settings (Cmd-,) sets size, font (System or the bundled Atkinson Hyperlegible), weight, color, background (box, outline, shadow or none) and vertical position for text subtitles, applied to the line on screen. ASS/SSA tracks draw with the fonts, colors and placement they ship with, on the picture rather than the window; a switch shows them as plain text in your own style instead.
+- **Chapters in MKV and MP4.** The tracks popover lists them, the timeline marks where they start, and Shift+Left / Shift+Right steps through them.
+- **Network shares (SMB).** File ▸ Network Shares (Cmd+K) saves a NAS or computer, lists its shares and plays from them, with the rest of the folder queued behind the file. The password is kept in the Keychain. The app speaks SMB 2, so a server that accepts nothing below SMB 3 cannot be reached.
+- **Channel lists (M3U).** File ▸ Channel Lists (Cmd+Shift+L) saves lists by address, kept in the Keychain because they often contain an account, or opens a list file once. Channels can be searched and filtered by group, and Previous / Next zaps through what the list showed.
+- **Live timeline.** A live stream shows how far you are behind it, rewinds up to 30 minutes, and LIVE goes back to the edge.
+- **Recording.** The record button saves a live channel as a `.ts` file without re-encoding it. Streams that AVPlayer plays by itself cannot be recorded, and there the button is missing.
+- **Picture in Picture.** P or the button in the transport bar floats the video above other apps. The player window hides meanwhile and comes back when the small one closes.
+- **Frame steps and A-B repeat.** Comma and period move the picture by one frame. L sets the start of a repeat, then its end, then ends it.
+- **Speeds up to 3x.** 2.5x and 3x are offered for music and wherever the engine decodes the picture itself. AVPlayer stops at 2x.
+- **Gapless music.** The next track of a folder is prepared ahead and joins without a pause. Files on a network share still load one after the other.
 - **Disc titles and chapters.** Open a decrypted DVD-Video or Blu-ray `.iso` (from the Open dialog, a drop onto the window, or Finder's *Open With*) and the tracks popover lists its titles (pick one to switch) and the playing title's chapters (click to jump). A Blu-ray title also shows its playlist file (for example `00800.mpls`), which tells apart two cuts of the same length.
 - **Several windows side by side.** File ▸ New Window (Cmd+N) opens another player with its own engine, so two files play next to each other. The menu bar and Stats for Nerds act on the window you used last, a file opened from Finder plays in the front window while it is empty and in a new window of its own otherwise, the media keys follow the window that started playing or was used last, and closing a window ends its playback.
 - **Starts in full screen if you want.** *Open player windows in full screen* in Preferences does it for every new player window, for a Mac in the living room. Off by default; Escape or F takes you back to a window.
@@ -87,10 +101,19 @@
 | Cmd+Left / Cmd+Right | Previous / next in folder |
 | Up / Down | Volume +/- 5% |
 | M | Mute / unmute |
+| [ / ] / \ | Slower / faster / normal speed |
 | J / K | Audio 50 ms earlier / later (lip-sync) |
+| G / H | Subtitles 0.1 s earlier / later |
+| Shift+Left / Shift+Right | Previous / next chapter |
+| , / . | Previous / next frame |
+| L | A-B repeat: start, end, off |
+| P | Picture in Picture |
 | Escape | Exit fullscreen, else stop |
 | Cmd+N | New player window |
 | Cmd+O | Open file |
+| Cmd+L | Open URL |
+| Cmd+K | Network shares |
+| Cmd+Shift+L | Channel lists |
 | Cmd+Shift+O | Open folder |
 | Cmd+Shift+S | Save current frame |
 | Cmd+, | Preferences |
@@ -105,6 +128,8 @@ A universal iPhone + iPad app (same source tree, sharing the playback core with 
 
 - **Four tabs: Recents, Library, Open, Settings.** A tab bar along the bottom (on iPad, the system's tab bar at the top).
 - **Open local files or a URL.** The Open tab picks a video or audio file or a whole folder from the Files app, or takes an `http`/`https` URL. While a remote open is in flight (a live tuner can take a few seconds to tune), an "Opening stream" pill with a cancel button shows above the tab bar.
+- **Network shares and channel lists.** The Open tab browses SMB shares and M3U channel lists, the same way as on the Mac.
+- **Recording.** The record button of a live channel saves it into the Library.
 - **A Library on the device.** The Library tab is AetherPlayer's own folder, the same one the Files app shows under On My iPhone / On My iPad and Finder shows in the device's Files pane. Import files into it, make folders, rename, move and delete, and play a folder as a playlist. A file played from the Library queues the rest of its folder behind it.
 - **Live streams (tuner / IPTV).** A "Live stream" toggle in Open URL loads straight on the engine's live path with a 30-minute DVR window, one tune-in, no size probing; URLs that resolved live once are remembered and open live automatically from then on. Sources that turn out live without the toggle are detected and reloaded. Live playback gets a live-aware transport bar: a behind-live offset instead of a duration, scrubbing across the DVR window, and a LIVE badge (red dot at the edge, gray while behind) that jumps back to the live edge. Teletext captions on live broadcasts render like any other subtitle track.
 - **Custom playback chrome, matching the macOS design.** A transport bar with a scrubber (monospaced leading/trailing timecodes), a floating scrub-thumbnail preview while dragging, play/pause, and -/+10s skip. A top bar with Close, AirPlay, and Tracks. Controls tap to show/hide and auto-hide during playback, and a replay button appears when playback reaches the end.
@@ -112,6 +137,8 @@ A universal iPhone + iPad app (same source tree, sharing the playback core with 
 - **Picture in Picture for software-decoded video too.** Interlaced H.264, VP9 and the other formats the engine decodes in software have no AVPlayer behind them, so AVKit's PiP does not cover them. AetherPlayer gives them a PiP controller on the engine's own display layer. It starts the same way, by swiping home while the video plays.
 - **AirPlay says when the picture cannot follow.** Software-decoded video draws on the iPhone or iPad itself, so an AirPlay device gets only the sound. A banner over the video says so. For interlaced H.264 it also offers Show on TV: the engine switches the title to a route the Apple TV plays itself, at the same position, and the TV gets the picture (without the iPhone's deinterlacing, so some combing is possible). Screen Mirroring carries the picture anyway, so the banner stays away while the screen is mirrored.
 - **Fill that zooms past black bars.** It works as on the Mac, with Picture size in Settings and a Picture section in the tracks sheet. In Picture in Picture and over AirPlay the picture shows unzoomed.
+- **Chapters, titles, frame steps and A-B repeat.** The tracks sheet lists disc titles and the chapters of discs, MKV and MP4 files, and holds the frame steps, the A-B repeat, the second subtitle and the subtitle delay.
+- **Preferred languages, gapless music and speeds up to 3x.** They work as on the Mac.
 - **Track switching and lip-sync.** A tracks sheet lists audio and subtitle tracks, with an "Off" option for subtitles and support for attaching a sidecar `.srt`, plus a 50 ms audio-delay stepper for the latency Bluetooth headphones add. A Sound section sets speakers (Headphones included), dialogue boost and night mode, the same values as on the Mac. The settings sheet carries the same subtitle appearance options as the Mac.
 - **The same audio as on the Mac.** Lossless height channels from TrueHD and DTS:X as spatial audio (iOS 26), the multichannel choice between Dolby Digital Plus and lossless FLAC, tunable buffering and enhanced upscaling of SD and 720p video (iOS 26), in the Settings tab.
 - **Edge-swipe gestures.** A vertical swipe on the left edge adjusts brightness, on the right edge volume; the wide center stays a dead zone so a tap or a minimize swipe never nudges a level.
@@ -168,7 +195,7 @@ xcodebuild -project AetherPlayer.xcodeproj -scheme AetherPlayer-iOS -destination
 
 ## Translations
 
-All strings live in one String Catalog, `Sources/Shared/Resources/Localizable.xcstrings`, shared by the macOS and iOS apps. Xcode writes its keys in sorted order on every extraction, so a key added anywhere else turns the next build into a whole-file diff: after editing the catalog by hand, run `swift Scripts/xcstrings-sort.swift Sources/Shared/Resources/Localizable.xcstrings`. `LocalizationCatalogTests` fails on a key that is out of order, misses a locale, or loses a format specifier.
+All strings live in one String Catalog, `Sources/Shared/Resources/Localizable.xcstrings`, shared by the macOS and iOS apps. The local network prompt has its own, `InfoPlist.xcstrings` next to it. Xcode writes its keys in sorted order on every extraction, so a key added anywhere else turns the next build into a whole-file diff: after editing the catalog by hand, run `swift Scripts/xcstrings-sort.swift Sources/Shared/Resources/Localizable.xcstrings`. `LocalizationCatalogTests` fails on a key that is out of order, misses a locale, or loses a format specifier.
 
 ## Release build
 

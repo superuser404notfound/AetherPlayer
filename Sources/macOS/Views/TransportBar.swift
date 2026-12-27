@@ -13,34 +13,29 @@ struct TransportBar: View {
     @Binding var scrubbing: Bool
     @Binding var scrubFraction: Double
 
-    /// Live playback position as a 0...1 fraction.
-    private var playbackFraction: Double {
-        model.duration > 0 ? model.currentTime / model.duration : 0
-    }
-    /// Seconds shown by the leading timecode label: the scrub position while
-    /// dragging, otherwise the live playback time.
-    private var displayedTime: Double {
-        scrubbing ? scrubFraction * model.duration : model.currentTime
-    }
-
     var body: some View {
         VStack(spacing: 8) {
             // Scrubber
             HStack(spacing: 10) {
-                Text(formatTimecode(displayedTime))
+                Text(model.leadingTimeLabel(scrubFraction: scrubbing ? scrubFraction : nil))
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.white)
                 ScrubBar(
-                    progress: playbackFraction,
-                    duration: model.duration,
+                    progress: model.playbackFraction,
+                    duration: model.scrubSpanSeconds,
+                    marks: model.timelineMarks,
                     scrubPreview: model.scrubPreview,
                     scrubbing: $scrubbing,
                     scrubFraction: $scrubFraction,
-                    onSeek: { model.seek(to: $0) }
+                    onSeek: { model.seek(toScrubFraction: $0) }
                 )
-                Text(formatTimecode(model.duration))
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.white)
+                if model.isLive {
+                    LiveEdgeButton(model: model)
+                } else {
+                    Text(formatTimecode(model.duration))
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.white)
+                }
             }
             // Controls row
             HStack(spacing: 16) {
@@ -82,7 +77,7 @@ struct TransportBar: View {
                     .aetherBadge()
 
                 Menu {
-                    ForEach(PlaybackSpeed.rates, id: \.self) { r in
+                    ForEach(model.offeredRates, id: \.self) { r in
                         Button {
                             model.setRate(r)
                         } label: {
@@ -119,6 +114,19 @@ struct TransportBar: View {
                                      ? AnyShapeStyle(.white.opacity(0.45))
                                      : AnyShapeStyle(Color.aetherPurple))
                     .help(repeatHelp)
+                }
+
+                if model.canRecord || model.recordingProgress != nil {
+                    RecordButton(model: model) { RecordingPanel.start(model) }
+                }
+
+                if model.isPictureInPicturePossible {
+                    Button(action: { model.togglePictureInPicture?() }) {
+                        Image(systemName: "pip.enter").font(.title3)
+                    }
+                    .buttonStyle(.plain)
+                    .aetherHover()
+                    .help(String(localized: "Picture in Picture"))
                 }
 
                 if model.backend != .audio {
@@ -182,6 +190,7 @@ struct TransportBar: View {
 private struct ScrubBar: View {
     let progress: Double          // 0...1 live playback position
     let duration: Double
+    let marks: TimelineMarks
     let scrubPreview: ScrubPreviewProvider
     @Binding var scrubbing: Bool
     @Binding var scrubFraction: Double
@@ -209,6 +218,7 @@ private struct ScrubBar: View {
                 Capsule()
                     .fill(LinearGradient.aetherAccent)
                     .frame(width: knobX, height: trackHeight)
+                TimelineMarksView(marks: marks, height: trackHeight)
                 Circle()
                     .fill(Color.aetherPurple)
                     .frame(width: knobSize, height: knobSize)
@@ -226,7 +236,7 @@ private struct ScrubBar: View {
                     .onEnded { value in
                         let f = fraction(forX: Double(value.location.x), width: Double(width))
                         scrubFraction = f
-                        onSeek(f * duration)
+                        onSeek(f)
                         scrubbing = false
                         if !hovering { scrubPreview.clear() }
                     }

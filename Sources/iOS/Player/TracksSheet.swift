@@ -16,6 +16,23 @@ struct TracksSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                let titles = titleMenuRows(model.discTitles, selectedID: model.selectedDiscTitleID)
+                if !titles.isEmpty {
+                    Section("Titles") {
+                        ForEach(titles) { row in
+                            Button { model.selectTitle(id: row.id) } label: {
+                                trackRow(row.label, isSelected: row.isSelected)
+                            }
+                        }
+                    }
+                }
+                if !model.chapters.isEmpty {
+                    Section {
+                        NavigationLink("Chapters") {
+                            ChapterList(model: model) { dismiss() }
+                        }
+                    }
+                }
                 Section("Audio") {
                     ForEach(audioMenuRows(model.audioTracks, activeIndex: model.activeAudioTrackIndex)) { row in
                         Button {
@@ -42,6 +59,46 @@ struct TracksSheet: View {
                     }
                     Button("Load subtitle file...") {
                         showSRTImporter = true
+                    }
+                    let second = secondarySubtitleRows(model.subtitleTracks,
+                                                       selectedEngineIndex: model.secondarySubtitleIndex,
+                                                       isActive: model.isSecondarySubtitleActive)
+                    if second.count > 1 {
+                        Picker("Second Subtitle", selection: Binding(
+                            get: { model.isSecondarySubtitleActive ? model.secondarySubtitleIndex ?? -1 : -1 },
+                            set: { model.selectSecondarySubtitle(engineIndex: $0 == -1 ? nil : $0) }
+                        )) {
+                            ForEach(second) { Text($0.label).tag($0.id) }
+                        }
+                    }
+                }
+                if model.isSubtitleActive || model.isSecondarySubtitleActive {
+                    Section {
+                        SubtitleDelayRows(model: model)
+                    } header: {
+                        Text("Subtitle Delay")
+                    } footer: {
+                        Text("Moves the subtitles of this file. Plus shows them later.")
+                    }
+                }
+                if model.canLoop {
+                    Section("Repeat") {
+                        Button(model.abLoop.actionTitle) { model.pressABLoop() }
+                    }
+                }
+                if model.canStepFrames {
+                    Section("Frame by Frame") {
+                        HStack {
+                            Button { model.stepFrame(forward: false) } label: {
+                                Label("Previous Frame", systemImage: "backward.frame")
+                            }
+                            Spacer()
+                            Button { model.stepFrame(forward: true) } label: {
+                                Label("Next Frame", systemImage: "forward.frame")
+                            }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
                     }
                 }
                 if !model.isAudioOnly {
@@ -121,12 +178,10 @@ struct TracksSheet: View {
                 }
             }
             .fileImporter(isPresented: $showSRTImporter,
-                          allowedContentTypes: [UTType("public.srt") ?? .plainText, .plainText],
+                          allowedContentTypes: SubtitleFiles.contentTypes,
                           allowsMultipleSelection: false) { result in
                 if case let .success(urls) = result, let url = urls.first {
-                    let scoped = url.startAccessingSecurityScopedResource()
                     model.loadSidecarSubtitle(url: url)
-                    if scoped { url.stopAccessingSecurityScopedResource() }
                 }
             }
         }

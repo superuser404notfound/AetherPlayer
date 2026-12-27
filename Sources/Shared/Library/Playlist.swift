@@ -2,7 +2,8 @@ import Foundation
 
 /// Video container extensions AetherPlayer treats as playable, lowercased.
 let videoExtensions: Set<String> = [
-    "mkv", "mp4", "m4v", "mov", "webm", "ts", "m2ts", "avi", "ogv", "ogg", "flv"
+    "mkv", "mp4", "m4v", "mov", "webm", "ts", "m2ts", "mts", "avi", "ogv", "ogg", "flv", "f4v",
+    "wmv", "asf", "mpg", "mpeg", "m2v", "vob", "3gp", "3g2", "rm", "rmvb"
 ]
 
 /// Audio container extensions AetherPlayer treats as playable, lowercased.
@@ -80,6 +81,16 @@ struct Playlist: Equatable {
         guard hasPrevious else { return nil }
         currentIndex -= 1
         return items[currentIndex]
+    }
+
+    /// The item `next()` would return, without moving.
+    var peekNext: URL? { hasNext ? items[currentIndex + 1] : nil }
+
+    /// Moves the cursor onto `url`. False, and nothing moves, when the list does not hold it.
+    mutating func move(to url: URL) -> Bool {
+        guard let index = items.firstIndex(of: url) else { return false }
+        currentIndex = index
+        return true
     }
 
     /// Move the cursor back to the first item and return it (for repeat-all

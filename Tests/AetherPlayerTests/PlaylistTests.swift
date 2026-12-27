@@ -76,3 +76,21 @@ final class PlaylistTests: XCTestCase {
         XCTAssertEqual(p.current, files[0])                // current preserved at front
     }
 }
+
+final class PlaylistCursorTests: XCTestCase {
+    func testPeekAndMove() {
+        let items = ["a", "b", "c"].map { URL(fileURLWithPath: "/m/\($0).mp3") }
+        var list = Playlist(items: items, currentIndex: 0)
+        XCTAssertEqual(list.peekNext, items[1])
+        XCTAssertEqual(list.currentIndex, 0)
+        XCTAssertTrue(list.move(to: items[2]))
+        XCTAssertNil(list.peekNext)
+        XCTAssertFalse(list.move(to: URL(fileURLWithPath: "/m/x.mp3")))
+        XCTAssertEqual(list.currentIndex, 2)
+    }
+
+    func testOlderContainersAreInAFolderPlaylist() {
+        let files = ["a.wmv", "b.mpg", "c.vob", "d.rmvb", "e.txt"].map { URL(fileURLWithPath: "/m/\($0)") }
+        XCTAssertEqual(playableFiles(in: files).count, 4)
+    }
+}

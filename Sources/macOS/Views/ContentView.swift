@@ -7,11 +7,11 @@ struct ContentView: View {
     @State private var model: PlayerViewModel
     @State private var isDropTargeted = false
     @Environment(\.playerWindow) private var window
-    let onOpenURL: () -> Void
+    let onShowSheet: (PlayerSheet) -> Void
 
-    init(model: PlayerViewModel, onOpenURL: @escaping () -> Void) {
+    init(model: PlayerViewModel, onShowSheet: @escaping (PlayerSheet) -> Void) {
         _model = State(initialValue: model)
-        self.onOpenURL = onOpenURL
+        self.onShowSheet = onShowSheet
     }
 
     var body: some View {
@@ -30,7 +30,7 @@ struct ContentView: View {
                 EmptyStateView(
                     isDropTargeted: isDropTargeted,
                     onOpen: openPanel,
-                    onOpenURL: onOpenURL,
+                    onShowSheet: onShowSheet,
                     recents: model.recents.items,
                     thumbnails: model.recentsThumbnails,
                     onOpenRecent: { item in Task { await model.openRecent(item) } },
@@ -39,7 +39,7 @@ struct ContentView: View {
                 )
             }
 
-            if model.state == .loading && !model.hasMedia {
+            if model.isOpening {
                 VStack {
                     Spacer()
                     HStack(spacing: 12) {
@@ -110,7 +110,7 @@ struct ContentView: View {
         .animation(.easeInOut(duration: 0.25), value: model.loadError)
         .animation(.easeInOut(duration: 0.25), value: model.resumeMessage)
         .animation(.easeInOut(duration: 0.2), value: model.notice)
-        .animation(.easeInOut(duration: 0.2), value: model.state == .loading)
+        .animation(.easeInOut(duration: 0.2), value: model.isOpening)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             guard let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
@@ -121,7 +121,7 @@ struct ContentView: View {
                     if isDir.boolValue {
                         let bm = BookmarkAccess.bookmark(for: url)
                         await model.openFolder(url, bookmarkData: bm)
-                    } else if Self.subtitleExtensions.contains(url.pathExtension.lowercased()), model.hasMedia {
+                    } else if SubtitleFiles.extensions.contains(url.pathExtension.lowercased()), model.hasMedia {
                         // A subtitle file dropped onto a playing video attaches as
                         // a sidecar track; anything else loads as a new video.
                         model.loadSidecarSubtitle(url: url)
@@ -134,6 +134,7 @@ struct ContentView: View {
         }
         .onChange(of: WindowRef(window: window)) { _, _ in updateWindowTitle() }
         .onChange(of: model.loadedURL) { _, _ in updateWindowTitle() }
+        .onChange(of: model.playingName) { _, _ in updateWindowTitle() }
         .onChange(of: model.metadata) { _, _ in updateWindowTitle() }
         .onChange(of: model.isAudioOnly) { _, _ in updateWindowTitle() }
         .onChange(of: model.loadError) { _, err in
@@ -147,11 +148,8 @@ struct ContentView: View {
         }
     }
 
-    /// Sidecar subtitle file extensions recognized on drop.
-    private static let subtitleExtensions: Set<String> = ["srt", "ass", "ssa", "vtt", "sub"]
-
     private func updateWindowTitle() {
-        window?.title = windowTitle(
+        window?.title = model.playsChannelList ? model.playingName ?? "AetherPlayer" : windowTitle(
             metadata: model.metadata, url: model.loadedURL, isAudio: model.isAudioOnly)
     }
 

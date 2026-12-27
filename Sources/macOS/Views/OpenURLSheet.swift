@@ -5,6 +5,7 @@ struct OpenURLSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var openAsLive = false
+    @State private var channelList: ChannelListSource?
     @FocusState private var isURLFieldFocused: Bool
 
     private var validURL: URL? { MediaURLValidation.normalized(text) }
@@ -26,6 +27,10 @@ struct OpenURLSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Play") {
                     guard let url = validURL else { return }
+                    if M3U.looksLikeList(url) {
+                        channelList = ChannelListSource(name: url.host ?? "", url: url)
+                        return
+                    }
                     Task { await model.open(url: url, forceLive: openAsLive) }
                     dismiss()
                 }
@@ -35,6 +40,11 @@ struct OpenURLSheet: View {
         }
         .padding(24)
         .frame(width: 480)
+        .sheet(item: $channelList) { list in
+            BrowserSheet {
+                ChannelsView(model: model, source: list, offersSaving: true) { dismiss() }
+            }
+        }
         .onAppear { isURLFieldFocused = true }
     }
 }

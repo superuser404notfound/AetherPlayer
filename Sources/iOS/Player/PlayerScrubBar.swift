@@ -9,6 +9,7 @@ import AetherEngine
 struct PlayerScrubBar: View {
     let progress: Double
     let duration: Double
+    var marks = TimelineMarks()
     let scrubPreview: ScrubPreviewProvider
     @Binding var scrubbing: Bool
     @Binding var scrubFraction: Double
@@ -26,6 +27,7 @@ struct PlayerScrubBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.25)).frame(height: trackHeight)
                 Capsule().fill(LinearGradient.aetherAccent).frame(width: knobX, height: trackHeight)
+                TimelineMarksView(marks: marks, height: trackHeight)
                 Circle().fill(Color.aetherPurple).frame(width: knobSize, height: knobSize)
                     .offset(x: knobX - knobSize / 2)
             }

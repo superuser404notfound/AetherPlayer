@@ -3,7 +3,7 @@ import SwiftUI
 struct EmptyStateView: View {
     let isDropTargeted: Bool
     let onOpen: () -> Void
-    let onOpenURL: () -> Void
+    let onShowSheet: (PlayerSheet) -> Void
     let recents: [RecentItem]
     let thumbnails: RecentsThumbnailProvider
     let onOpenRecent: (RecentItem) -> Void
@@ -31,7 +31,9 @@ struct EmptyStateView: View {
                                 : AnyShapeStyle(.white.opacity(0.65)))
                         HStack {
                             Button("Open File\u{2026}", action: onOpen)
-                            Button("Open URL\u{2026}", action: onOpenURL)
+                            Button("Open URL\u{2026}") { onShowSheet(.url) }
+                            Button("Network Shares\u{2026}") { onShowSheet(.shares) }
+                            Button("Channel Lists\u{2026}") { onShowSheet(.channels) }
                         }
                         .controlSize(.large)
                         Text("MKV, MP4, WebM, AVI \u{00B7} MP3, FLAC, WAV, M4A, OGG")

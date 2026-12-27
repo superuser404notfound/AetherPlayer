@@ -31,7 +31,9 @@ final class ASSRenderCoordinator {
     private var pendingEvents = false
     /// Earliest start among events added since the last reload; drives the imminent-flush bypass.
     private var earliestPendingStart = Double.infinity
-    /// Last clock-sink offset (source-PTS seconds), compared against `earliestPendingStart`.
+    /// The viewer's subtitle offset, positive drawing the lines later.
+    var delaySeconds: Double = 0
+    /// Last clock-sink offset (source-PTS seconds, the subtitle offset applied), compared against `earliestPendingStart`.
     private var lastOffset: Double = 0
     /// Batch window before reparsing the whole script. Per-cue reload (1-2/s) is pointless churn;
     /// in steady-state streaming the side demuxer runs ~90 s ahead so new events are far off.
@@ -106,8 +108,9 @@ final class ASSRenderCoordinator {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] t in
                 guard let self else { return }
-                self.lastOffset = t
-                self.renderer?.setTimeOffset(t)
+                let offset = t - self.delaySeconds
+                self.lastOffset = offset
+                self.renderer?.setTimeOffset(offset)
                 self.flushPendingEventsIfDue()
             }
             .store(in: &cancellables)

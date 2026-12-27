@@ -17,9 +17,6 @@ struct TracksPopover: View {
     private var titleRows: [TitleMenuRow] {
         titleMenuRows(model.discTitles, selectedID: model.selectedDiscTitleID)
     }
-    private var chapterRows: [ChapterMenuRow] {
-        chapterMenuRows(model.discChapters)
-    }
 
     var body: some View {
         ScrollView {
@@ -33,20 +30,9 @@ struct TracksPopover: View {
                     }
                     Divider()
                 }
-                if !chapterRows.isEmpty {
+                if !model.chapters.isEmpty {
                     Text("Chapters").font(.headline)
-                    ForEach(chapterRows) { row in
-                        Button(action: { model.selectChapter(id: row.id) }) {
-                            HStack {
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                Text(row.label)
-                                Spacer()
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    ChapterRows(model: model)
                     Divider()
                 }
                 if !audioRows.isEmpty {
@@ -69,6 +55,21 @@ struct TracksPopover: View {
                 }
                 Button("Load Subtitle File\u{2026}", action: loadSidecar)
                     .padding(.top, 4)
+                let second = secondarySubtitleRows(model.subtitleTracks,
+                                                   selectedEngineIndex: model.secondarySubtitleIndex,
+                                                   isActive: model.isSecondarySubtitleActive)
+                if second.count > 1 {
+                    Picker("Second Subtitle", selection: Binding(
+                        get: { model.isSecondarySubtitleActive ? model.secondarySubtitleIndex ?? -1 : -1 },
+                        set: { model.selectSecondarySubtitle(engineIndex: $0 == -1 ? nil : $0) }
+                    )) {
+                        ForEach(second) { Text($0.label).tag($0.id) }
+                    }
+                }
+                if model.isSubtitleActive || model.isSecondarySubtitleActive {
+                    Text("Subtitle Delay").font(.subheadline)
+                    SubtitleDelayRows(model: model)
+                }
                 if !model.isAudioOnly {
                     Divider()
                     Text("Picture").font(.headline)
@@ -104,9 +105,7 @@ struct TracksPopover: View {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.allowedContentTypes = [UTType(filenameExtension: "srt") ?? .plainText,
-                                     UTType(filenameExtension: "ass") ?? .plainText,
-                                     UTType(filenameExtension: "vtt") ?? .plainText]
+        panel.allowedContentTypes = SubtitleFiles.contentTypes
         if panel.runModal() == .OK, let url = panel.url {
             model.loadSidecarSubtitle(url: url)
         }

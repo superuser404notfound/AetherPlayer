@@ -37,6 +37,11 @@ packages:
   SwiftAssRenderer:
     url: https://github.com/mihai8804858/swift-ass-renderer
     version: 1.3.2
+  # The transport behind AetherEngineSMB, linked directly as well: the engine product opens one file and
+  # lists nothing, the share browser needs the listing calls. Same range as the engine's Package.swift.
+  SMBClient:
+    url: https://github.com/kishikawakatsumi/SMBClient
+    minorVersion: 0.3.1
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     from: "2.6.0"
@@ -66,6 +71,9 @@ targets:
         # URLSession, so ATS needs the cleartext exemption.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        # Shown when the app first reaches a share or a server in the home network. Translated in
+        # InfoPlist.xcstrings.
+        NSLocalNetworkUsageDescription: AetherPlayer connects to network shares and media servers in your local network when you open something from them.
         SUFeedURL: https://superuser404notfound.github.io/AetherPlayer/appcast.xml
         SUPublicEDKey: svx1jSdcWBeRUDFkz79lK7yBgXbFu5GnVrm/G/xh3dE=
         SUEnableInstallerLauncherService: true
@@ -100,6 +108,13 @@ targets:
               - org.xiph.ogg
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
+          # Lets the sandboxed app read film.srt when the user opened film.mkv (RelatedSubtitleAccess).
+          # Not offered as a viewer for these files.
+          - CFBundleTypeName: Subtitle
+            CFBundleTypeExtensions: [srt, ass, ssa, vtt]
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: None
+            NSIsRelatedItemType: true
         # Matroska has no reliable system UTI conforming .mkv to public.movie, so import it
         # ourselves; without this Finder and the open panel gray out .mkv files.
         UTImportedTypeDeclarations:
@@ -123,6 +138,9 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DIRECT_DISTRIBUTION"
     dependencies:
       - package: AetherEngine
+      - package: AetherEngine
+        product: AetherEngineSMB
+      - package: SMBClient
       - package: SwiftAssRenderer
       - package: Sparkle
   AetherPlayer-MAS:
@@ -146,6 +164,9 @@ targets:
         # Cleartext media servers over URLSession, see the note on the macOS target.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        # Shown when the app first reaches a share or a server in the home network. Translated in
+        # InfoPlist.xcstrings.
+        NSLocalNetworkUsageDescription: AetherPlayer connects to network shares and media servers in your local network when you open something from them.
         LSApplicationCategoryType: public.app-category.video
         ITSAppUsesNonExemptEncryption: false
         # aetherplayer://x-callback-url/play?url=... lets other apps hand over a stream and get the user back.
@@ -165,6 +186,13 @@ targets:
             LSItemContentTypes: [public.audio, public.mp3, public.mpeg-4-audio, com.apple.m4a-audio, org.xiph.flac, com.microsoft.waveform-audio, public.aiff-audio, org.xiph.opus, org.xiph.ogg]
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
+          # Lets the sandboxed app read film.srt when the user opened film.mkv (RelatedSubtitleAccess).
+          # Not offered as a viewer for these files.
+          - CFBundleTypeName: Subtitle
+            CFBundleTypeExtensions: [srt, ass, ssa, vtt]
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: None
+            NSIsRelatedItemType: true
         # Matroska has no reliable system UTI conforming .mkv to public.movie, so import it
         # ourselves; without this Finder and the open panel gray out .mkv files.
         UTImportedTypeDeclarations:
@@ -188,6 +216,9 @@ targets:
         # so it drops out cleanly here.
     dependencies:
       - package: AetherEngine
+      - package: AetherEngine
+        product: AetherEngineSMB
+      - package: SMBClient
       - package: SwiftAssRenderer
   AetherPlayer-iOS:
     type: application
@@ -207,6 +238,9 @@ targets:
         # Cleartext media servers over URLSession, see the note on the macOS target.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        # Shown when the app first reaches a share or a server in the home network. Translated in
+        # InfoPlist.xcstrings.
+        NSLocalNetworkUsageDescription: AetherPlayer connects to network shares and media servers in your local network when you open something from them.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
@@ -253,6 +287,9 @@ targets:
         CODE_SIGN_STYLE: Automatic
     dependencies:
       - package: AetherEngine
+      - package: AetherEngine
+        product: AetherEngineSMB
+      - package: SMBClient
       - package: SwiftAssRenderer
   AetherPlayerTests:
     type: bundle.unit-test

@@ -102,9 +102,24 @@ func titleMenuRows(_ titles: [TitleInfo], selectedID: Int?) -> [TitleMenuRow] {
     }
 }
 
+func chapterName(_ chapter: ChapterInfo) -> String {
+    chapter.name.isEmpty ? String(localized: "Chapter \(chapter.id + 1)") : chapter.name
+}
+
+/// Bitmap tracks sit where they were authored, which is where the first track already draws, so only
+/// text tracks can be the second one.
+func isBitmapSubtitle(codec: String) -> Bool {
+    let codec = codec.lowercased()
+    return ["pgs", "dvb", "dvd", "vobsub", "xsub", "sup"].contains { codec.contains($0) }
+}
+
+func secondarySubtitleRows(_ tracks: [TrackInfo], selectedEngineIndex: Int?, isActive: Bool) -> [SubtitleMenuRow] {
+    subtitleMenuRows(tracks.filter { !isBitmapSubtitle(codec: $0.codec) || $0.id == selectedEngineIndex },
+                     selectedEngineIndex: selectedEngineIndex, isActive: isActive)
+}
+
 func chapterMenuRows(_ chapters: [ChapterInfo]) -> [ChapterMenuRow] {
     chapters.map { c in
-        let name = c.name.isEmpty ? String(localized: "Chapter \(c.id + 1)") : c.name
-        return ChapterMenuRow(id: c.id, label: "\(name) \u{00B7} \(discTimecode(c.startSeconds))")
+        ChapterMenuRow(id: c.id, label: "\(chapterName(c)) \u{00B7} \(discTimecode(c.startSeconds))")
     }
 }

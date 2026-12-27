@@ -1,0 +1,167 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer se připojuje k síťovým úložištím a mediálním serverům v místní síti, když z nich něco otevřete."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer opretter forbindelse til netværksdrev og medieservere på dit lokale netværk, når du åbner noget fra dem."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer verbindet sich mit Netzwerkfreigaben und Medienservern in deinem lokalen Netzwerk, wenn du etwas davon öffnest."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το AetherPlayer συνδέεται σε κοινόχρηστους φακέλους και διακομιστές πολυμέσων στο τοπικό σας δίκτυο όταν ανοίγετε κάτι από αυτούς."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer connects to network shares and media servers in your local network when you open something from them."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer se conecta a recursos compartidos y servidores multimedia de tu red local cuando abres algo de ellos."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer yhdistää lähiverkkosi verkkojakoihin ja mediapalvelimiin, kun avaat niistä jotain."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer se connecte aux partages réseau et aux serveurs multimédias de votre réseau local lorsque vous ouvrez leur contenu."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer se povezuje s mrežnim dijeljenjima i medijskim poslužiteljima u vašoj lokalnoj mreži kada s njih nešto otvorite."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az AetherPlayer a helyi hálózat megosztásaihoz és médiaszervereihez csatlakozik, amikor megnyitsz róluk valamit."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer si collega alle condivisioni e ai server multimediali della rete locale quando apri qualcosa da essi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayerは、ローカルネットワーク上の共有やメディアサーバの項目を開くときに接続します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer는 로컬 네트워크의 공유나 미디어 서버에서 항목을 열 때 해당 서버에 연결합니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer kobler til delte ressurser og medietjenere på det lokale nettverket når du åpner noe fra dem."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer maakt verbinding met netwerkshares en mediaservers in je lokale netwerk wanneer je er iets van opent."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer łączy się z udziałami sieciowymi i serwerami multimediów w sieci lokalnej, gdy coś z nich otwierasz."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O AetherPlayer se conecta a compartilhamentos e servidores de mídia da sua rede local quando você abre algo deles."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O AetherPlayer liga-se a partilhas e servidores multimédia na sua rede local quando abre algo a partir deles."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer se conectează la partajările și serverele media din rețeaua locală când deschizi ceva de pe ele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer подключается к сетевым папкам и медиасерверам в локальной сети, когда вы открываете с них файлы."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer sa pripája k sieťovým úložiskám a mediálnym serverom v lokálnej sieti, keď z nich niečo otvoríte."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer ansluter till nätverksresurser och medieservrar i ditt lokala nätverk när du öppnar något från dem."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer, bir şey açtığınızda yerel ağınızdaki paylaşımlara ve medya sunucularına bağlanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer під’єднується до мережевих папок і медіасерверів у локальній мережі, коли ви відкриваєте щось із них."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当您打开本地网络中共享或媒体服务器上的内容时，AetherPlayer 会与其连接。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "當您打開區域網路中分享或媒體伺服器上的內容時，AetherPlayer 會與其連線。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

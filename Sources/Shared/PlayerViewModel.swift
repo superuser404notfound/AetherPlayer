@@ -52,6 +52,10 @@ final class PlayerViewModel {
     private(set) var discTitles: [TitleInfo] = []
     private(set) var selectedDiscTitleID: Int?
     private(set) var discChapters: [ChapterInfo] = []
+    /// Chapters a MKV or MP4 carries itself.
+    private(set) var mediaChapters: [ChapterInfo] = []
+    /// What the pickers and the timeline show, whichever kind the source has.
+    var chapters: [ChapterInfo] { discChapters.isEmpty ? mediaChapters : discChapters }
 
     // Host-only state.
     private(set) var loadedURL: URL?
@@ -67,6 +71,9 @@ final class PlayerViewModel {
     private var assItemID: String { loadedURL?.lastPathComponent ?? "item" }
 
     private(set) var playlist: Playlist?
+    /// Name, headers and kind of the playlist items that are more than a file: channels of a list.
+    @ObservationIgnored private var channels: [URL: Channel] = [:]
+    var playsChannelList: Bool { !channels.isEmpty }
     private var folderScoped: ScopedResource?
     var hasNext: Bool { playlist?.hasNext ?? false }
     var hasPrevious: Bool { playlist?.hasPrevious ?? false }
@@ -79,6 +86,7 @@ final class PlayerViewModel {
     func cycleRepeatMode() {
         repeatMode = repeatMode.cycled
         UserDefaults.standard.set(repeatMode.rawValue, forKey: "player.repeatMode")
+        stageNextTrack()
     }
 
     /// Whether folder playback is shuffled. Persisted across launches and
@@ -89,6 +97,7 @@ final class PlayerViewModel {
         shuffleEnabled.toggle()
         UserDefaults.standard.set(shuffleEnabled, forKey: "player.shuffle")
         playlist?.setShuffled(shuffleEnabled)
+        stageNextTrack()
     }
 
     /// Lip-sync offset in seconds, positive presenting audio later than video. Persisted across
@@ -120,6 +129,47 @@ final class PlayerViewModel {
         engine.setAudioDelay(value)
         showNotice(PlayerNotice(AudioDelay.noticeText(value)))
     }
+
+    /// Subtitle offset of this file, see `SubtitleDelay`.
+    var subtitleDelaySeconds: Double = 0
+    /// The clock both subtitle overlays draw against.
+    var subtitleOverlayTime: Double { subtitleTime - subtitleDelaySeconds }
+
+    // Second subtitle track, drawn at the top of the picture.
+    private(set) var secondarySubtitleCues: [SubtitleCue] = []
+    private(set) var isSecondarySubtitleActive = false
+    private(set) var secondarySubtitleIndex: Int?
+
+    private(set) var recordingState: RecordingState = .idle
+    private(set) var videoRoute: VideoRoute = .none
+
+    /// The stretch being repeated (A-B repeat).
+    var abLoop = ABLoop()
+    @ObservationIgnored var loopSeekInFlight = false
+    @ObservationIgnored var frameStepTarget: Double?
+    @ObservationIgnored var frameStepTask: Task<Void, Never>?
+
+    /// The next track of an audio playlist, already with the engine so the join has no gap.
+    @ObservationIgnored private var stagedNext: (token: String, url: URL)?
+
+    /// A share is being reached. The engine reports `.loading` only once it has the file.
+    private(set) var isConnecting = false
+    /// A load is under way and nothing plays yet.
+    var isOpening: Bool { !hasMedia && (state == .loading || isConnecting) }
+    /// Moves with every open, stop and cancel, so an open that waited on a share can tell it is stale.
+    @ObservationIgnored private var openGeneration = 0
+    /// Subtitle files copied off a share for this session.
+    @ObservationIgnored private var subtitleCopies: URL?
+    /// Security scope of subtitle files the user picked by hand, held while the session may read them.
+    @ObservationIgnored private var subtitleScopes: [URL] = []
+    #if os(macOS)
+    @ObservationIgnored private var relatedSubtitles: RelatedSubtitleAccess?
+    /// Set by the window's PiP controller, see `MacPictureInPicture`.
+    var isPictureInPicturePossible = false
+    var isPictureInPictureActive = false
+    @ObservationIgnored var togglePictureInPicture: (() -> Void)?
+    @ObservationIgnored var onPlaybackFinished: (() -> Void)?
+    #endif
 
     /// A short line shown over the picture and withdrawn again by whoever renders it.
     private(set) var notice: PlayerNotice?
@@ -281,8 +331,8 @@ final class PlayerViewModel {
 
     init() throws {
         self.engine = try AetherEngine()
-        // AE#929: the overlay never shifts subtitles, so the engine keeps only the minimum of decoded
-        // bitmap history around the playhead instead of the 60 s it holds for a host offset.
+        // AE#929: without an offset the engine keeps only the minimum of decoded bitmap history around
+        // the playhead instead of 60 s. `setSubtitleDelay` raises it for an earlier offset.
         engine.maximumSubtitleOffsetSeconds = 0
         // System Now Playing is the engine's on every route nothing else publishes for (AetherEngine#1041):
         // the software host and both audio hosts everywhere, and native video on macOS, where there is no
@@ -341,6 +391,27 @@ final class PlayerViewModel {
     }
 
     private func bind() {
+        engine.$mediaChapters.receive(on: DispatchQueue.main).sink { [weak self] in self?.mediaChapters = $0 }.store(in: &cancellables)
+        engine.$secondarySubtitleCues.receive(on: DispatchQueue.main).sink { [weak self] in self?.secondarySubtitleCues = $0 }.store(in: &cancellables)
+        engine.$isSecondarySubtitleActive.receive(on: DispatchQueue.main).sink { [weak self] in self?.isSecondarySubtitleActive = $0 }.store(in: &cancellables)
+        engine.$activeSecondarySubtitleTrackIndex.receive(on: DispatchQueue.main).sink { [weak self] in self?.secondarySubtitleIndex = $0 }.store(in: &cancellables)
+        engine.$videoRoute.receive(on: DispatchQueue.main).sink { [weak self] in self?.videoRoute = $0 }.store(in: &cancellables)
+        engine.$recordingState.receive(on: DispatchQueue.main).sink { [weak self] state in
+            guard let self else { return }
+            let previous = self.recordingState
+            self.recordingState = state
+            if let notice = RecordingText.notice(from: previous, to: state) { self.showNotice(notice) }
+        }.store(in: &cancellables)
+        // A track the engine turned on by itself, for the preferred language.
+        engine.$activeSubtitleTrackIndex.receive(on: DispatchQueue.main).sink { [weak self] index in
+            if index != nil { self?.adoptEngineSubtitle() }
+        }.store(in: &cancellables)
+        engine.didAdvanceToPreloaded.receive(on: DispatchQueue.main).sink { [weak self] in
+            self?.didAdvance(token: $0)
+        }.store(in: &cancellables)
+        engine.didFailAdvanceToPreloaded.receive(on: DispatchQueue.main).sink { [weak self] in
+            self?.didFailAdvance(token: $0)
+        }.store(in: &cancellables)
         engine.$isLive.receive(on: DispatchQueue.main).sink { [weak self] in
             self?.isLive = $0
         }.store(in: &cancellables)
@@ -350,7 +421,9 @@ final class PlayerViewModel {
             if $0 == .playing { self?.nowPlaying.claim() }
             if $0 == .playing { self?.startPictureAreaScanIfNeeded() }
             if $0 == .ended { self?.finishXCallback() }
-            if ($0 == .idle || $0 == .ended), self?.hasMedia == true {
+            // Delivered a run loop turn late, so an idle from before a fast load can arrive once the new
+            // file already plays. Taken for its end, it skipped to the next one.
+            if ($0 == .idle || $0 == .ended), self?.hasMedia == true, self?.engine.state == $0 {
                 self?.handleTrackEnded()
             }
             self?.pushNowPlaying()
@@ -364,8 +437,11 @@ final class PlayerViewModel {
         // ObservableObject since AetherEngine#29) so its ~10 Hz ticks
         // only reach views that explicitly observe the clock.
         engine.clock.$currentTime.receive(on: DispatchQueue.main).sink { [weak self] in
-            self?.currentTime = $0
-            self?.persistPositionThrottled()
+            guard let self else { return }
+            let previous = self.currentTime
+            self.currentTime = $0
+            self.persistPositionThrottled()
+            self.repeatLoopIfDue(from: previous, to: $0)
         }.store(in: &cancellables)
         // Subtitle cue startTime/endTime are absolute source PTS (engine.sourceTime axis). On a
         // Blu-ray/disc title currentTime is source PTS minus the clip-0 STC origin, so comparing cues
@@ -393,7 +469,12 @@ final class PlayerViewModel {
             if switched { self.discTitleDidChange() }
         }.store(in: &cancellables)
         engine.$discChapters.receive(on: DispatchQueue.main).sink { [weak self] in self?.discChapters = $0 }.store(in: &cancellables)
-        engine.$playbackBackend.receive(on: DispatchQueue.main).sink { [weak self] in self?.backend = $0 }.store(in: &cancellables)
+        engine.$playbackBackend.receive(on: DispatchQueue.main).sink { [weak self] backend in
+            guard let self else { return }
+            self.backend = backend
+            // A session that moved onto AVPlayer cannot keep 2.5x or 3x.
+            if backend == .native, self.rate > self.engine.maxSupportedRate { self.setRate(self.engine.maxSupportedRate) }
+        }.store(in: &cancellables)
         engine.$subtitleCues.receive(on: DispatchQueue.main).sink { [weak self] in self?.subtitleCues = $0 }.store(in: &cancellables)
         engine.$isSubtitleActive.receive(on: DispatchQueue.main).sink { [weak self] in self?.isSubtitleActive = $0 }.store(in: &cancellables)
         engine.$metadata.receive(on: DispatchQueue.main).sink { [weak self] in
@@ -412,6 +493,7 @@ final class PlayerViewModel {
     }
 
     func open(url: URL, forceLive: Bool = false) async {
+        channels = [:]
         await openInternal(url: url, recordPlaylistRelative: true, forceLive: forceLive)
     }
 
@@ -420,6 +502,7 @@ final class PlayerViewModel {
     /// when the media does not load. Opening something else in the same player drops the callback
     /// silently, since sending it would pull the user out of the app they just chose to stay in.
     func open(xCallback request: XCallbackRequest) async {
+        channels = [:]
         await openInternal(url: request.mediaURL, recordPlaylistRelative: true,
                            forceLive: request.live, xCallbackTargets: request.targets)
     }
@@ -459,10 +542,21 @@ final class PlayerViewModel {
         // string, which is where a session token would sit.
         DiagnosticsLog.shared.note(
             "open \(DiagnosticsLog.describe(url)) forceLive=\(forceLive)")
+        openGeneration += 1
+        let generation = openGeneration
+        let previousURL = loadedURL
+        let channel = channels[url]
+        releaseSubtitleFiles()
+        stagedNext = nil
+        frameStepTarget = nil
+        if url != previousURL {
+            abLoop = ABLoop()
+            setSubtitleDelay(0, announce: false)
+        }
         // Known-live sources (user toggle or a previous session that resolved live) load
         // directly on the live path: one tune-in, and the reader skips its size-probe
         // ladder entirely. Everything else keeps the probe-then-reload fallback below.
-        let openAsLive = forceLive || (!url.isFileURL && LiveStreamMemory.isKnownLive(url))
+        let openAsLive = forceLive || channel != nil || (!url.isFileURL && LiveStreamMemory.isKnownLive(url))
         let resume = openAsLive ? nil
             : startOverride ?? recents.position(for: url).flatMap { resumeTarget(lastPosition: $0.position, duration: $0.duration) }
         // Tear down the previous session's extractor up front so a failed
@@ -519,19 +613,29 @@ final class PlayerViewModel {
                 options.isLive = true
                 options.dvrWindowSeconds = Self.liveDVRWindowSeconds
             }
-            let probe = try await engine.load(url: url, startPosition: resume, options: options)
+            options.preferredAudioLanguages = LanguageSetting.audio()
+            options.preferredSubtitleLanguages = LanguageSetting.subtitles()
+            if let channel { options.httpHeaders = channel.headers }
+            // One download per byte: an embedded subtitle or a scrub preview fetched parts of a network
+            // file a second time without it. The engine ignores it on live and on local files.
+            options.sharesSourceBytes = !url.isFileURL
+            guard let (source, subtitleFiles) = try await prepareSource(url, generation: generation) else {
+                throw CancellationError()
+            }
+            options.externalSubtitles = subtitleFiles
+            let probe = try await engine.load(source: source, startPosition: resume, options: options)
             // Raw live source (e.g. a tuner MPEG-TS over HTTP): the probe flags no-duration
             // network streams; reload on the engine's live path so the clock, DVR ring, and
             // subtitles run with live semantics. Costs one extra tune-in only for live sources
             // that were not already known live.
-            if let probe, probe.isLive, !engine.isLive {
+            if let probe, probe.isLive, !engine.isLive, !SMBAddress.isSMB(url) {
                 var liveOptions = options
                 liveOptions.isLive = true
                 liveOptions.dvrWindowSeconds = Self.liveDVRWindowSeconds
                 try await engine.load(url: url, options: liveOptions)
             }
             // Remember resolved liveness so the next open of this URL skips the probe pass.
-            if engine.isLive, !url.isFileURL {
+            if engine.isLive, !url.isFileURL, channel == nil {
                 LiveStreamMemory.remember(url)
             }
             engine.play()
@@ -545,24 +649,32 @@ final class PlayerViewModel {
             activeSubtitleCodec = nil
             activeSidecarURL = nil
             deactivateASSRendering()
+            adoptEngineSubtitle()
+            showSubtitleFileIfNoneIsUp(subtitleFiles, preferred: options.preferredSubtitleLanguages)
             rate = 1.0
             engine.setRate(1.0)
-            if let bm = BookmarkAccess.bookmark(for: url) {
-                recents.record(url: url, bookmarkData: bm, duration: duration)
-            }
+            recordRecent(url)
             #if os(macOS)
-            if PlaybackHistory.isEnabled() { NSDocumentController.shared.noteNewRecentDocumentURL(url) }
+            // Open Recent reopens files and plain streams. A channel's address carries the account, and a
+            // share needs its login, which only this app's own recents know about.
+            if PlaybackHistory.isEnabled(), channel == nil, !SMBAddress.isSMB(url) {
+                NSDocumentController.shared.noteNewRecentDocumentURL(url)
+            }
             #endif
+            stageNextTrack()
             if startOverride == nil, let resume { resumeMessage = String(localized: "Resuming from \(formatTimecode(resume))") }
             else { resumeMessage = nil }
         } catch is CancellationError {
             // Superseded by a newer load or a deliberate cancel; not an error to surface.
             if xCallbackID != nil, xCallback?.id == xCallbackID { cancelXCallback() }
+            guard generation == openGeneration else { return }
             loadedURL = nil
             activeSubtitleCodec = nil
             deactivateASSRendering()
         } catch {
-            loadError = String(localized: "Could not play \(url.lastPathComponent): \(error.localizedDescription)")
+            // A share that gave up after something else was opened says nothing about what plays now.
+            guard generation == openGeneration else { return }
+            loadError = String(localized: "Could not play \(channel?.name ?? url.lastPathComponent): \(error.localizedDescription)")
             if xCallbackID != nil, let session = xCallback, session.id == xCallbackID {
                 xCallback = nil
                 XCallbackURL.send(session.targets.errorURL(code: .playbackFailed, message: error.localizedDescription))
@@ -576,12 +688,87 @@ final class PlayerViewModel {
     /// Abort an in-flight open (Home's loading indicator). The engine load unwinds
     /// with CancellationError, which openInternal swallows.
     func cancelLoading() {
+        openGeneration += 1
+        isConnecting = false
         engine.stop()
+        releaseSubtitleFiles()
+        loadedURL = nil
+    }
+
+    /// Finds the bytes and the subtitle files that lie next to them. Nil when another open took over
+    /// while a share was being reached.
+    private func prepareSource(_ url: URL, generation: Int) async throws -> (MediaSource, [ExternalSubtitleTrack])? {
+        let wantsSubtitles = !isAudioExtension(url) && url.pathExtension.lowercased() != "iso"
+        guard SMBAddress.isSMB(url) else {
+            guard url.isFileURL, wantsSubtitles else { return (.url(url), []) }
+            var files = SubtitleFiles.tracks(nextTo: url)
+            #if os(macOS)
+            // The sandbox lets a single opened file in, not its folder.
+            if files.isEmpty {
+                let related = RelatedSubtitleAccess(media: url)
+                files = related.tracks
+                relatedSubtitles = related
+            }
+            #endif
+            return (.url(url), files)
+        }
+        guard let server = SMBAddress.server(for: url, in: NetworkShares.servers.items) else {
+            throw SMBFailure.unknownServer(url.host ?? "")
+        }
+        // The player shows nothing of the old session while the new one connects.
+        engine.stop()
+        loadedURL = nil
+        isConnecting = true
+        defer { if generation == openGeneration { isConnecting = false } }
+        let copies = FileManager.default.temporaryDirectory
+            .appendingPathComponent("subtitles-" + UUID().uuidString, isDirectory: true)
+        async let nearby = wantsSubtitles
+            ? try? SMBShareClient.subtitles(nextTo: url, on: server, into: copies) : nil
+        let source: MediaSource
+        do {
+            source = try await SMBShareClient.openFile(url, on: server)
+        } catch {
+            _ = await nearby
+            try? FileManager.default.removeItem(at: copies)
+            throw error
+        }
+        let files = await nearby ?? []
+        guard generation == openGeneration else {
+            if case .custom(let reader, _) = source { reader.close() }
+            try? FileManager.default.removeItem(at: copies)
+            return nil
+        }
+        subtitleCopies = copies
+        return (source, files)
+    }
+
+    private func releaseSubtitleFiles() {
+        if let subtitleCopies { try? FileManager.default.removeItem(at: subtitleCopies) }
+        subtitleCopies = nil
+        subtitleScopes.forEach { $0.stopAccessingSecurityScopedResource() }
+        subtitleScopes = []
+        #if os(macOS)
+        relatedSubtitles = nil
+        #endif
+    }
+
+    private func recordRecent(_ url: URL) {
+        if SMBAddress.isSMB(url) {
+            recents.record(share: url, duration: duration)
+        } else if let bookmark = BookmarkAccess.bookmark(for: url) {
+            recents.record(url: url, bookmarkData: bookmark, duration: duration)
+        }
     }
 
     /// Reopen a recents entry: resolve its bookmark, hold scope, then load.
     func openRecent(_ item: RecentItem) async {
+        channels = [:]
         scoped?.stop()
+        if let share = item.shareURL {
+            scoped = nil
+            await openInternal(url: share, recordPlaylistRelative: true)
+            return
+        }
         guard let resource = ScopedResource(bookmark: item.bookmarkData) else {
             loadError = String(localized: "Could not open \(item.name): the file may have moved or been deleted.")
             return
@@ -630,7 +817,14 @@ final class PlayerViewModel {
     func stop() {
         cancelXCallback()
         flushPosition()
+        openGeneration += 1
+        isConnecting = false
         engine.stop()
+        releaseSubtitleFiles()
+        channels = [:]
+        stagedNext = nil
+        abLoop = ABLoop()
+        setSubtitleDelay(0, announce: false)
         let extractorToClose = frameExtractor
         frameExtractor = nil
         frameExtractorTitleID = nil
@@ -671,12 +865,12 @@ final class PlayerViewModel {
     }
 
     func seek(by delta: Double) {
-        seek(to: max(0, min(duration, currentTime + delta)))
+        seek(to: TransportMath.seekTarget(from: currentTime, by: delta, duration: duration, liveRange: scrubLiveRange))
     }
 
-    func seek(to seconds: Double) {
+    func seek(to seconds: Double, exact: Bool = false) {
         if isEnded { reopen(at: seconds); return }
-        Task { await engine.seek(to: seconds) }
+        Task { await engine.seek(to: seconds, exact: exact) }
     }
 
     /// Ends a trackpad swipe that showed full-size frames (AetherPlayer#21). The last frame stays up
@@ -717,7 +911,11 @@ final class PlayerViewModel {
     }
 
     func selectChapter(id: Int) {
-        engine.selectChapter(id: id)
+        if !discChapters.isEmpty {
+            engine.selectChapter(id: id)
+        } else if let chapter = mediaChapters.first(where: { $0.id == id }) {
+            seek(to: chapter.startSeconds, exact: true)
+        }
     }
 
     func selectSubtitle(engineIndex: Int) {
@@ -730,14 +928,52 @@ final class PlayerViewModel {
     private func activateEmbeddedASSIfWanted(engineIndex: Int) {
         let track = engine.subtitleTracks.first { $0.id == engineIndex }
         activeSubtitleCodec = track?.codec.lowercased()
-        if usesEmbeddedASSStyles, activeSubtitleCodec == "ass" || activeSubtitleCodec == "ssa",
-           let header = track?.assHeader, !header.isEmpty {
+        let isASS = activeSubtitleCodec == "ass" || activeSubtitleCodec == "ssa"
+        if usesEmbeddedASSStyles, isASS, track?.isExternal == true {
+            // A file next to the video. Its header arrives with the decode, as for a dropped one.
+            activateSidecarASSWhenHeaderArrives()
+        } else if usesEmbeddedASSStyles, isASS, let header = track?.assHeader, !header.isEmpty {
             assCoordinator.onRendererChanged = { [weak self] renderer in self?.assRenderer = renderer }
             assCoordinator.activate(header: header, itemID: assItemID)
             assRenderer = assCoordinator.renderer
         } else {
             deactivateASSRendering()
         }
+    }
+
+    /// Follows a track the engine picked for the preferred language.
+    private func adoptEngineSubtitle() {
+        guard let index = engine.activeSubtitleTrackIndex, index != selectedSubtitleIndex, loadedURL != nil else { return }
+        selectedSubtitleIndex = index
+        activeSidecarURL = nil
+        activateEmbeddedASSIfWanted(engineIndex: index)
+    }
+
+    /// The language preference comes first. Without a match, a subtitle file named after the video shows.
+    private func showSubtitleFileIfNoneIsUp(_ files: [ExternalSubtitleTrack], preferred: [String]) {
+        guard SubtitleFiles.showsAutomatically(), engine.activeSubtitleTrackIndex == nil, !engine.isSubtitleActive,
+              let position = SubtitleFiles.automaticIndex(files, preferred: preferred) else { return }
+        let external = engine.subtitleTracks.filter(\.isExternal)
+        guard external.indices.contains(position) else { return }
+        selectSubtitle(engineIndex: external[position].id)
+    }
+
+    func selectSecondarySubtitle(engineIndex: Int?) {
+        if let engineIndex {
+            engine.selectSecondarySubtitleTrack(index: engineIndex)
+        } else {
+            engine.clearSecondarySubtitle()
+        }
+    }
+
+    func setSubtitleDelay(_ seconds: Double, announce: Bool = true) {
+        let value = SubtitleDelay.clamp(seconds)
+        guard value != subtitleDelaySeconds else { return }
+        subtitleDelaySeconds = value
+        assCoordinator.delaySeconds = value
+        engine.maximumSubtitleOffsetSeconds = SubtitleDelay.engineAdvance(value)
+        engine.setSoftwareSubtitleDelay(value)
+        if announce { showNotice(PlayerNotice(SubtitleDelay.noticeText(value))) }
     }
 
     func disableSubtitle() {
@@ -749,6 +985,9 @@ final class PlayerViewModel {
     }
 
     func loadSidecarSubtitle(url: URL) {
+        // The engine reads the file after this returns, and rereads it on an audio switch.
+        if url.startAccessingSecurityScopedResource() { subtitleScopes.append(url) }
+        selectedSubtitleIndex = nil
         engine.selectSidecarSubtitle(url: url)
         activeSubtitleCodec = url.pathExtension.lowercased()
         activeSidecarURL = url
@@ -832,6 +1071,7 @@ final class PlayerViewModel {
 
     /// Open a folder: list playable files, sort, and play the first.
     func openFolder(_ folderURL: URL, bookmarkData: Data? = nil) async {
+        channels = [:]
         folderScoped?.stop(); folderScoped = nil
         if let data = bookmarkData, let res = ScopedResource(bookmark: data) {
             folderScoped = res
@@ -859,6 +1099,85 @@ final class PlayerViewModel {
         let index = files.firstIndex { $0.standardizedFileURL == currentURL.standardizedFileURL } ?? 0
         playlist = files.isEmpty ? nil
             : Playlist(items: files, currentIndex: index, isShuffled: shuffleEnabled)
+        stageNextTrack()
+    }
+
+    /// Plays one channel, with the ones listed around it behind Previous and Next.
+    func play(_ channel: Channel, in list: [Channel]) async {
+        folderScoped?.stop(); folderScoped = nil
+        channels = Dictionary(list.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+        channels[channel.url] = channel
+        playlist = Playlist(items: list.map(\.url), currentIndex: list.firstIndex(of: channel) ?? 0)
+        await openInternal(url: channel.url, recordPlaylistRelative: false)
+    }
+
+    /// Plays a file on a share with the rest of its folder queued behind it.
+    func play(_ entry: SMBEntry, in folder: [SMBEntry]) async {
+        channels = [:]
+        folderScoped?.stop(); folderScoped = nil
+        let files = playableFiles(in: folder.filter { !$0.isFolder }.map(\.url))
+        playlist = files.firstIndex(of: entry.url).map {
+            Playlist(items: files, currentIndex: $0, isShuffled: shuffleEnabled)
+        }
+        await openInternal(url: entry.url, recordPlaylistRelative: false)
+    }
+
+    /// What plays: a channel's name, otherwise the file's.
+    var playingName: String? { loadedURL.map { channels[$0]?.name ?? $0.lastPathComponent } }
+
+    // MARK: - Gapless audio
+
+    /// The track that follows by itself, or nil when playback ends here.
+    private var followingTrack: URL? {
+        // The engine's own value: the mirrored one arrives a run loop turn after the load returned.
+        guard engine.playbackBackend == .audio, !engine.isLive else { return nil }
+        switch repeatMode {
+        case .one: return loadedURL
+        case .all: return playlist?.peekNext ?? playlist?.items.first ?? loadedURL
+        case .off: return playlist?.peekNext
+        }
+    }
+
+    /// Hands the engine the track that follows, so it joins without a gap. Whatever the engine will not
+    /// take (a video, a file on a share) still plays through `handleTrackEnded`.
+    private func stageNextTrack() {
+        guard hasMedia else { return }
+        guard let next = followingTrack, isAudioExtension(next), !SMBAddress.isSMB(next) else {
+            if stagedNext != nil, engine.cancelPreloadedNext() { stagedNext = nil }
+            return
+        }
+        guard stagedNext?.url != next else { return }
+        let token = UUID().uuidString
+        if engine.preloadNext(PreloadItem(url: next, token: token)) {
+            stagedNext = (token, next)
+        } else if case .failed = engine.preloadedNext {
+            stagedNext = nil
+        }
+    }
+
+    /// The engine already plays the staged track. Only the bookkeeping is left.
+    private func didAdvance(token: String) {
+        guard let staged = stagedNext, staged.token == token else { return }
+        stagedNext = nil
+        finishXCallback()
+        if let finished = loadedURL { recents.markFinished(finished) }
+        _ = playlist?.move(to: staged.url)
+        loadedURL = staged.url
+        resumeMessage = nil
+        abLoop = ABLoop()
+        recordRecent(staged.url)
+        // A join over a fresh load comes back at 1x, one on the same renderer keeps the speed.
+        engine.setRate(rate)
+        pushNowPlaying()
+        stageNextTrack()
+    }
+
+    /// The staged track did not open. Loading it the ordinary way tells the viewer why.
+    private func didFailAdvance(token: String) {
+        guard let staged = stagedNext, staged.token == token else { return }
+        stagedNext = nil
+        _ = playlist?.move(to: staged.url)
+        Task { await openInternal(url: staged.url, recordPlaylistRelative: false) }
     }
 
     func playNext() async {
@@ -888,10 +1207,16 @@ final class PlayerViewModel {
     /// auto-advance-within-a-folder behavior.
     private func handleTrackEnded() {
         guard let url = loadedURL else { return }
+        // B sits in the last second: the file ends before the clock passes it.
+        if let range = abLoop.range, duration - range.upperBound < 1 { reopen(at: range.lowerBound); return }
         recents.markFinished(url)
+        #if os(macOS)
+        if playlist?.hasNext != true || playsChannelList { onPlaybackFinished?() }
+        #endif
 
         guard backend == .audio else {
-            if playlist?.hasNext == true { Task { await playNext() } }
+            // A channel that ends is a dropped stream, not a reason to zap to the next one.
+            if playlist?.hasNext == true, !playsChannelList { Task { await playNext() } }
             return
         }
 
@@ -909,6 +1234,12 @@ final class PlayerViewModel {
 
     // MARK: - Speed
 
+    /// The speeds this session can play at. Reads `backend` so the menus follow a change of route.
+    var offeredRates: [Float] { PlaybackSpeed.offered(upTo: maximumRate) }
+    var maximumRate: Float {
+        backend == .none ? 2 : engine.maxSupportedRate
+    }
+
     func setRate(_ newRate: Float) {
         engine.setRate(newRate)
         rate = newRate
@@ -918,7 +1249,7 @@ final class PlayerViewModel {
     /// The keyboard and menu steps. Unlike the picker they announce the new value, because a key press
     /// leaves the transport bar hidden and the badge with it.
     func stepRateFaster() {
-        guard hasMedia, let next = PlaybackSpeed.faster(than: rate) else { return }
+        guard hasMedia, let next = PlaybackSpeed.faster(than: rate, upTo: maximumRate) else { return }
         announceRate(next)
     }
 
@@ -986,7 +1317,7 @@ final class PlayerViewModel {
         nowPlaying.update(
             source: loadedURL,
             metadata: metadata,
-            fallbackTitle: loadedURL.map { $0.deletingPathExtension().lastPathComponent } ?? "AetherPlayer")
+            fallbackTitle: loadedURL.map { channels[$0]?.name ?? $0.deletingPathExtension().lastPathComponent } ?? "AetherPlayer")
         nowPlaying.updateAvailability(hasNext: hasNext, hasPrevious: hasPrevious)
     }
 

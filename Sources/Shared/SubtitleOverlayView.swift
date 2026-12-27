@@ -19,7 +19,30 @@ struct SubtitleOverlay: View {
     @AppStorage(SubtitleAppearanceKey.background) private var background = SubtitleBackground.box
     @AppStorage(SubtitleAppearanceKey.position) private var position = SubtitlePosition.standard
 
+    private var style: SubtitleTextStyle {
+        SubtitleTextStyle(size: size, font: font, weight: weight, color: color, background: background, position: position)
+    }
+
     var body: some View {
+        ZStack {
+            primary
+            if model.isSecondarySubtitleActive, !model.secondarySubtitleCues.isEmpty {
+                // The second track sits at the top, away from the first. ASS events lose their own
+                // placement here.
+                SubtitleOverlayView(cues: model.secondarySubtitleCues,
+                                    subtitleTime: model.subtitleOverlayTime,
+                                    style: style,
+                                    videoSize: model.videoSize,
+                                    pixelAspect: model.videoPixelAspect,
+                                    fillArea: model.effectivePictureArea,
+                                    stripASSMarkup: true,
+                                    atTop: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var primary: some View {
         if let renderer = model.assRenderer {
             // libass scales the script's PlayResX/Y onto its canvas per axis, so the canvas has to be
             // the picture, not the window: a 16:9 film on an ultrawide window stretched every glyph
@@ -32,7 +55,7 @@ struct SubtitleOverlay: View {
                     fillArea: model.effectivePictureArea == nil ? nil : CGRect(x: 0, y: 0, width: 1, height: 1))
                 ASSRenderedSubtitles(renderer: renderer,
                                      reloadSignal: model.assReloadSignal,
-                                     currentOffset: model.subtitleTime)
+                                     currentOffset: model.subtitleOverlayTime)
                     .frame(width: rect.width, height: rect.height)
                     .position(x: rect.midX, y: rect.midY)
             }
@@ -43,10 +66,8 @@ struct SubtitleOverlay: View {
                 Color.clear
             } else {
                 SubtitleOverlayView(cues: cues,
-                                    subtitleTime: model.subtitleTime,
-                                    style: SubtitleTextStyle(size: size, font: font, weight: weight,
-                                                             color: color, background: background,
-                                                             position: position),
+                                    subtitleTime: model.subtitleOverlayTime,
+                                    style: style,
                                     videoSize: model.videoSize,
                                     pixelAspect: model.videoPixelAspect,
                                     fillArea: model.effectivePictureArea,
@@ -88,6 +109,8 @@ struct SubtitleOverlayView: View {
     var fillArea: CGRect? = nil
     /// True when an ASS track is active but the styled renderer bailed: text cues are raw event lines.
     var stripASSMarkup: Bool = false
+    /// Text at the top edge, for the second subtitle track.
+    var atTop = false
 
     private var activeCues: [SubtitleCue] {
         cues.filter { subtitleTime >= $0.startTime && subtitleTime <= $0.endTime }
@@ -205,8 +228,9 @@ struct SubtitleOverlayView: View {
         // the bottom edge, and the line sat flush with the window whatever the setting said.
         content
             .frame(maxWidth: max(0, size.width - 160))
-            .padding(.bottom, subtitleBottomInset(position: style.position, surfaceHeight: size.height))
-            .frame(width: size.width, height: size.height, alignment: .bottom)
+            .padding(atTop ? .top : .bottom,
+                     subtitleBottomInset(position: atTop ? .standard : style.position, surfaceHeight: size.height))
+            .frame(width: size.width, height: size.height, alignment: atTop ? .top : .bottom)
     }
 
     /// Fallback when the styled renderer is unavailable: raw event lines

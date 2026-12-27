@@ -53,9 +53,13 @@ struct AetherPlayerApp: App {
                 Button("Open\u{2026}") { openFile() }
                     .keyboardShortcut("o", modifiers: .command)
                 Button("Open URL\u{2026}") {
-                    windows.withActiveSession { $0.showOpenURLSheet = true }
+                    windows.withActiveSession { $0.sheet = .url }
                 }
                     .keyboardShortcut("l", modifiers: .command)
+                Button("Network Shares\u{2026}") { windows.withActiveSession { $0.sheet = .shares } }
+                    .keyboardShortcut("k", modifiers: .command)
+                Button("Channel Lists\u{2026}") { windows.withActiveSession { $0.sheet = .channels } }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
                 Button("Open Folder\u{2026}") { openFolderPanel() }
                     .keyboardShortcut("o", modifiers: [.command, .shift])
             }
@@ -73,7 +77,7 @@ struct AetherPlayerApp: App {
                     Text("Speed: \(rateLabel(model.rate))")
                     Button("Faster") { model.stepRateFaster() }
                         .keyboardShortcut("]", modifiers: .command)
-                        .disabled(!model.hasMedia || PlaybackSpeed.faster(than: model.rate) == nil)
+                        .disabled(!model.hasMedia || PlaybackSpeed.faster(than: model.rate, upTo: model.maximumRate) == nil)
                     Button("Slower") { model.stepRateSlower() }
                         .keyboardShortcut("[", modifiers: .command)
                         .disabled(!model.hasMedia || PlaybackSpeed.slower(than: model.rate) == nil)
@@ -81,12 +85,13 @@ struct AetherPlayerApp: App {
                         .keyboardShortcut("\\", modifiers: .command)
                         .disabled(!model.hasMedia || model.rate == PlaybackSpeed.normal)
                     Divider()
-                    ForEach(PlaybackSpeed.rates, id: \.self) { r in
+                    ForEach(model.offeredRates, id: \.self) { r in
                         Button(action: { model.setRate(r) }) {
                             Text((model.rate == r ? "\u{2713} " : "") + rateLabel(r))
                         }
                         .disabled(!model.hasMedia)
                     }
+                    PlaybackJumpCommands(model: model)
                 }
             }
             CommandMenu("Audio") {
@@ -145,6 +150,7 @@ struct AetherPlayerApp: App {
                             Text((row.isSelected ? "\u{2713} " : "") + row.label)
                         }
                     }
+                    SubtitleCommands(model: model)
                 }
             }
             // Into the system Window menu, not next to it: a CommandMenu("Window") does not merge
@@ -245,6 +251,63 @@ struct AetherPlayerApp: App {
                 Task { await session.model.openFolder(url, bookmarkData: bm) }
             }
         }
+    }
+}
+
+/// The second half of the Playback menu. Its keys work bare on the picture (PlayerContainerView).
+private struct PlaybackJumpCommands: View {
+    let model: PlayerViewModel
+
+    var body: some View {
+        Divider()
+        Button("Previous Chapter") { model.stepChapter(forward: false) }
+            .disabled(model.chapters.isEmpty)
+        Button("Next Chapter") { model.stepChapter(forward: true) }
+            .disabled(model.chapters.isEmpty)
+        Divider()
+        Button("Previous Frame") { model.stepFrame(forward: false) }
+            .disabled(!model.canStepFrames)
+        Button("Next Frame") { model.stepFrame(forward: true) }
+            .disabled(!model.canStepFrames)
+        Button(model.abLoop.actionTitle) { model.pressABLoop() }
+            .disabled(!model.canLoop)
+        Divider()
+        Button("Picture in Picture") { model.togglePictureInPicture?() }
+            .disabled(!model.isPictureInPicturePossible && !model.isPictureInPictureActive)
+        if model.recordingState.isRecording {
+            Button("Stop Recording") { model.stopRecording() }
+        } else {
+            Button("Record\u{2026}") { RecordingPanel.start(model) }
+                .disabled(!model.canRecord)
+        }
+    }
+}
+
+private struct SubtitleCommands: View {
+    let model: PlayerViewModel
+
+    private var shown: Bool { model.isSubtitleActive || model.isSecondarySubtitleActive }
+
+    var body: some View {
+        let second = secondarySubtitleRows(model.subtitleTracks, selectedEngineIndex: model.secondarySubtitleIndex,
+                                           isActive: model.isSecondarySubtitleActive)
+        if second.count > 1 {
+            Menu("Second Subtitle") {
+                ForEach(second) { row in
+                    Button(action: { model.selectSecondarySubtitle(engineIndex: row.id == -1 ? nil : row.id) }) {
+                        Text((row.isSelected ? "\u{2713} " : "") + row.label)
+                    }
+                }
+            }
+        }
+        Divider()
+        Text("Subtitle delay: \(SubtitleDelay.label(model.subtitleDelaySeconds))")
+        Button("Show Subtitles Later") { model.adjustSubtitleDelay(by: SubtitleDelay.step) }
+            .disabled(!shown)
+        Button("Show Subtitles Earlier") { model.adjustSubtitleDelay(by: -SubtitleDelay.step) }
+            .disabled(!shown)
+        Button("Reset") { model.setSubtitleDelay(0) }
+            .disabled(model.subtitleDelaySeconds == 0)
     }
 }
 
