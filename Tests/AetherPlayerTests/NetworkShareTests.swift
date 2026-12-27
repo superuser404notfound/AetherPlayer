@@ -7,6 +7,7 @@ struct SMBAddressTests {
         #expect(SMBServer.parseAddress("nas.local")?.host == "nas.local")
         #expect(SMBServer.parseAddress(" smb://nas/ ")?.host == "nas")
         #expect(SMBServer.parseAddress("10.0.0.5:1445")?.port == 1445)
+        #expect(SMBServer.parseAddress("nas:70000") == nil)
         #expect(SMBServer.parseAddress("") == nil)
         #expect(SMBServer.parseAddress("http://nas") == nil)
     }
@@ -22,6 +23,14 @@ struct SMBAddressTests {
         #expect(SMBAddress.server(for: url, in: [SMBServer(host: "nas")]) == nil)
         let again = try #require(URL(string: url.absoluteString))
         #expect(SMBAddress.parts(again)?.path == parts.path)
+    }
+
+    @Test func anIPv6ServerIsFoundAgain() throws {
+        let parsed = try #require(SMBServer.parseAddress("[fd00::5]:1445"))
+        let server = SMBServer(host: parsed.host, port: parsed.port)
+        let url = try #require(SMBAddress.url(server: server, share: "Movies"))
+        #expect(parsed.host == "fd00::5")
+        #expect(SMBAddress.server(for: url, in: [server])?.id == server.id)
     }
 
     @Test func appendedNamesSurvive() throws {
@@ -42,7 +51,11 @@ struct SMBAddressTests {
 private final class MemoryStore: SecretStore, @unchecked Sendable {
     var data: [String: Data] = [:]
     var refuses = false
-    func data(for account: String) -> Data? { data[account] }
+    var locked = false
+    func data(for account: String) throws -> Data? {
+        if locked { throw CocoaError(.fileReadNoPermission) }
+        return data[account]
+    }
     func set(_ value: Data?, for account: String) -> Bool {
         guard !refuses else { return false }
         data[account] = value
@@ -62,6 +75,19 @@ struct SecretListTests {
         #expect(SecretList<SMBServer>(account: "t", store: store).items.map(\.password) == ["b"])
         #expect(list.remove(id: server.id))
         #expect(store.data["t"] == nil)
+    }
+
+    /// Taken for empty, the next save would have replaced every saved server.
+    @Test func anUnreadableListIsNotOverwritten() {
+        let store = MemoryStore()
+        #expect(SecretList<SMBServer>(account: "t", store: store).save(SMBServer(host: "old")))
+        store.locked = true
+        let list = SecretList<SMBServer>(account: "t", store: store)
+        #expect(!list.save(SMBServer(host: "new")))
+        store.locked = false
+        #expect(!list.save(SMBServer(host: "new")))
+        #expect(list.save(SMBServer(host: "new")))
+        #expect(list.items.map(\.host) == ["old", "new"])
     }
 
     @Test func aRefusedSaveChangesNothing() {

@@ -81,8 +81,8 @@ struct PlayerChrome: View {
             if let notice = model.notice {
                 VStack {
                     HStack(spacing: 8) {
-                        if notice.kind == .warning {
-                            Image(systemName: "speaker.slash.fill")
+                        if let symbol = notice.symbol {
+                            Image(systemName: symbol)
                         }
                         Text(notice.text)
                     }

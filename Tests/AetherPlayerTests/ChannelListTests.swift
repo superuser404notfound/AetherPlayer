@@ -53,11 +53,21 @@ struct ChannelListTests {
     }
 
     @Test func tellsAListFromAStream() {
-        #expect(M3U.isHLS("#EXTM3U\n#EXT-X-VERSION:3\n"))
+        #expect(M3U.isHLS("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n"))
         #expect(!M3U.isHLS("#EXTM3U\n#EXTINF:-1,A\nhttp://x/a"))
         #expect(M3U.looksLikeList(URL(string: "http://x/list.m3u")!))
         #expect(M3U.looksLikeList(URL(string: "http://x/get.php?username=a&password=b&type=m3u_plus")!))
         #expect(!M3U.looksLikeList(URL(string: "http://x/live.m3u8")!))
+    }
+
+    /// Read as live, a film had no length, no resume point and no end.
+    @Test func filmsInAListAreNotLive() {
+        let text = "#EXTINF:-1,A\nhttp://x/1.ts\n#EXTINF:-1,B\nhttp://x/movie/u/p/2.mkv\n#EXTINF:5400,C\nhttp://x/3\n#EXTINF:-1,D\nhttp://x/4.m3u8"
+        #expect(M3U.parse(text, base: base).map(\.isLive) == [true, false, false, true])
+    }
+
+    @Test func aPanelsOwnTagDoesNotMakeItAStream() {
+        #expect(!M3U.isHLS("#EXTM3U\n#EXT-X-SESSION-DATA:DATA-ID=\"x\"\n#EXTINF:-1,A\nhttp://x/a"))
     }
 
     @Test func filters() {

@@ -49,7 +49,7 @@ private struct SMBServerForm: View {
 
     init(server: SMBServer) {
         _server = State(initialValue: server)
-        _address = State(initialValue: server.port.map { "\(server.host):\($0)" } ?? server.host)
+        _address = State(initialValue: server.port.map { "\(SMBAddress.urlHost(server)):\($0)" } ?? SMBAddress.urlHost(server))
     }
 
     var body: some View {

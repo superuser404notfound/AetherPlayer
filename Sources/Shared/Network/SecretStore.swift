@@ -4,7 +4,8 @@ import Security
 /// Small records that hold credentials: the saved network shares with their passwords, and the channel
 /// lists, whose addresses usually carry an account. They live in the Keychain and nowhere else.
 protocol SecretStore: Sendable {
-    func data(for account: String) -> Data?
+    /// Nil when there is no such item. Throws when there may be one that could not be read.
+    func data(for account: String) throws -> Data?
     @discardableResult func set(_ data: Data?, for account: String) -> Bool
 }
 
@@ -15,12 +16,14 @@ struct KeychainStore: SecretStore {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account]
     }
 
-    func data(for account: String) -> Data? {
+    func data(for account: String) throws -> Data? {
         var query = query(account)
         query[kSecReturnData] = true
         query[kSecMatchLimit] = kSecMatchLimitOne
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
         return result as? Data
     }
 
@@ -47,6 +50,8 @@ final class SecretList<Item: Codable & Identifiable & Sendable> {
     @ObservationIgnored private let store: any SecretStore
     @ObservationIgnored private let account: String
     @ObservationIgnored private var loaded = false
+    /// The stored list is there and could not be read, so writing would replace it.
+    @ObservationIgnored private var unreadable = false
     private var stored: [Item] = []
 
     init(account: String, store: any SecretStore = KeychainStore()) {
@@ -75,6 +80,12 @@ final class SecretList<Item: Codable & Identifiable & Sendable> {
     }
 
     private func write(_ items: [Item]) -> Bool {
+        if unreadable {
+            // Access may have been granted since.
+            loaded = false
+            loadIfNeeded()
+            return false
+        }
         let data = items.isEmpty ? nil : try? JSONEncoder().encode(items)
         guard store.set(data, for: account) else { return false }
         stored = items
@@ -84,8 +95,11 @@ final class SecretList<Item: Codable & Identifiable & Sendable> {
     private func loadIfNeeded() {
         guard !loaded else { return }
         loaded = true
-        if let data = store.data(for: account), let items = try? JSONDecoder().decode([Item].self, from: data) {
-            stored = items
+        do {
+            if let data = try store.data(for: account) { stored = try JSONDecoder().decode([Item].self, from: data) }
+            unreadable = false
+        } catch {
+            unreadable = true
         }
     }
 }

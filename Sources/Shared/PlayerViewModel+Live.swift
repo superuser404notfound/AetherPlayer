@@ -51,6 +51,8 @@ extension PlayerViewModel {
         Task {
             do {
                 try await engine.startRecording(to: url)
+            } catch is CancellationError {
+                // Another open or a stop came first.
             } catch let failure as RecordingFailure {
                 showNotice(PlayerNotice(RecordingText.failure(failure), kind: .warning))
             } catch {

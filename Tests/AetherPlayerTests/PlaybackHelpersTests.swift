@@ -102,6 +102,11 @@ struct LanguageSettingTests {
         #expect(LanguageSetting.preference("system", systemLanguages: ["de-DE", "en-US", "en-GB"]) == ["de", "en"])
     }
 
+    @Test func norwegianCoversBothTags() {
+        #expect(LanguageSetting.preference("nb") == ["nb", "no"])
+        #expect(LanguageSetting.preference("system", systemLanguages: ["nb-NO", "en"]) == ["nb", "no", "en"])
+    }
+
     @Test func everyCodeHasAName() {
         let locale = Locale(identifier: "en_US")
         for code in LanguageSetting.codes { #expect(LanguageSetting.name(code, locale: locale) != code.uppercased(), "\(code)") }
@@ -114,6 +119,13 @@ struct SubtitleFilesTests {
         #expect(SubtitleFiles.matches(for: "Film.mkv", in: names).sorted()
                 == ["Film.de.srt", "Film.en.forced.ass", "Film.srt", "film.SUP"].sorted())
         #expect(SubtitleFiles.matches(for: "Film.mkv", in: ["Film.de.srt", "Film.srt"]).first == "Film.srt")
+    }
+
+    @Test func aVobSubPairOpensByItsIndex() {
+        let names = ["Film.sub", "Film.idx"]
+        #expect(SubtitleFiles.matches(for: "Film.mkv", in: names, pairs: true) == ["Film.idx"])
+        #expect(SubtitleFiles.matches(for: "Film.mkv", in: names).isEmpty)
+        #expect(SubtitleFiles.matches(for: "Film.mkv", in: ["Film.sub"]) == ["Film.sub"])
     }
 
     private func track(_ name: String) -> ExternalSubtitleTrack {

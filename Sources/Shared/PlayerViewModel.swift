@@ -155,7 +155,7 @@ final class PlayerViewModel {
     /// A share is being reached. The engine reports `.loading` only once it has the file.
     private(set) var isConnecting = false
     /// A load is under way and nothing plays yet.
-    var isOpening: Bool { !hasMedia && (state == .loading || isConnecting) }
+    var isOpening: Bool { isConnecting || (!hasMedia && state == .loading) }
     /// Moves with every open, stop and cancel, so an open that waited on a share can tell it is stale.
     @ObservationIgnored private var openGeneration = 0
     /// Subtitle files copied off a share for this session.
@@ -493,7 +493,7 @@ final class PlayerViewModel {
     }
 
     func open(url: URL, forceLive: Bool = false) async {
-        channels = [:]
+        leavePlaylist()
         await openInternal(url: url, recordPlaylistRelative: true, forceLive: forceLive)
     }
 
@@ -502,9 +502,17 @@ final class PlayerViewModel {
     /// when the media does not load. Opening something else in the same player drops the callback
     /// silently, since sending it would pull the user out of the app they just chose to stay in.
     func open(xCallback request: XCallbackRequest) async {
-        channels = [:]
+        leavePlaylist()
         await openInternal(url: request.mediaURL, recordPlaylistRelative: true,
                            forceLive: request.live, xCallbackTargets: request.targets)
+    }
+
+    /// A file opened on its own has nothing queued behind it.
+    private func leavePlaylist() {
+        channels = [:]
+        playlist = nil
+        folderScoped?.stop()
+        folderScoped = nil
     }
 
     private func finishXCallback() {
@@ -543,9 +551,13 @@ final class PlayerViewModel {
         DiagnosticsLog.shared.note(
             "open \(DiagnosticsLog.describe(url)) forceLive=\(forceLive)")
         openGeneration += 1
+        isConnecting = false
         let generation = openGeneration
         let previousURL = loadedURL
         let channel = channels[url]
+        // A replay keeps the subtitles the viewer had, switched off included.
+        let replays = url == previousURL
+        let replayedSubtitle = replays ? selectedSubtitleIndex : nil
         releaseSubtitleFiles()
         stagedNext = nil
         frameStepTarget = nil
@@ -556,7 +568,7 @@ final class PlayerViewModel {
         // Known-live sources (user toggle or a previous session that resolved live) load
         // directly on the live path: one tune-in, and the reader skips its size-probe
         // ladder entirely. Everything else keeps the probe-then-reload fallback below.
-        let openAsLive = forceLive || channel != nil || (!url.isFileURL && LiveStreamMemory.isKnownLive(url))
+        let openAsLive = forceLive || channel?.isLive == true || (!url.isFileURL && LiveStreamMemory.isKnownLive(url))
         let resume = openAsLive ? nil
             : startOverride ?? recents.position(for: url).flatMap { resumeTarget(lastPosition: $0.position, duration: $0.duration) }
         // Tear down the previous session's extractor up front so a failed
@@ -614,7 +626,7 @@ final class PlayerViewModel {
                 options.dvrWindowSeconds = Self.liveDVRWindowSeconds
             }
             options.preferredAudioLanguages = LanguageSetting.audio()
-            options.preferredSubtitleLanguages = LanguageSetting.subtitles()
+            options.preferredSubtitleLanguages = replays ? [] : LanguageSetting.subtitles()
             if let channel { options.httpHeaders = channel.headers }
             // One download per byte: an embedded subtitle or a scrub preview fetched parts of a network
             // file a second time without it. The engine ignores it on live and on local files.
@@ -650,7 +662,11 @@ final class PlayerViewModel {
             activeSidecarURL = nil
             deactivateASSRendering()
             adoptEngineSubtitle()
-            showSubtitleFileIfNoneIsUp(subtitleFiles, preferred: options.preferredSubtitleLanguages)
+            if let replayedSubtitle, engine.subtitleTracks.contains(where: { $0.id == replayedSubtitle }) {
+                selectSubtitle(engineIndex: replayedSubtitle)
+            } else if !replays {
+                showSubtitleFileIfNoneIsUp(subtitleFiles, preferred: options.preferredSubtitleLanguages)
+            }
             rate = 1.0
             engine.setRate(1.0)
             recordRecent(url)
@@ -715,9 +731,8 @@ final class PlayerViewModel {
         guard let server = SMBAddress.server(for: url, in: NetworkShares.servers.items) else {
             throw SMBFailure.unknownServer(url.host ?? "")
         }
-        // The player shows nothing of the old session while the new one connects.
-        engine.stop()
-        loadedURL = nil
+        // Paused, not stopped: without media the iOS player cover closes, and closing it cancels this open.
+        engine.pause()
         isConnecting = true
         defer { if generation == openGeneration { isConnecting = false } }
         let copies = FileManager.default.temporaryDirectory
@@ -730,6 +745,10 @@ final class PlayerViewModel {
         } catch {
             _ = await nearby
             try? FileManager.default.removeItem(at: copies)
+            if generation == openGeneration {
+                loadedURL = nil
+                engine.stop()
+            }
             throw error
         }
         let files = await nearby ?? []
@@ -752,19 +771,22 @@ final class PlayerViewModel {
         #endif
     }
 
+    /// Files only. iOS makes a bookmark of a web address too, which kept a channel's account in the
+    /// defaults and could not be opened again anyway.
     private func recordRecent(_ url: URL) {
+        guard channels[url] == nil else { return }
         if SMBAddress.isSMB(url) {
             recents.record(share: url, duration: duration)
-        } else if let bookmark = BookmarkAccess.bookmark(for: url) {
+        } else if url.isFileURL, let bookmark = BookmarkAccess.bookmark(for: url) {
             recents.record(url: url, bookmarkData: bookmark, duration: duration)
         }
     }
 
     /// Reopen a recents entry: resolve its bookmark, hold scope, then load.
     func openRecent(_ item: RecentItem) async {
-        channels = [:]
-        scoped?.stop()
         if let share = item.shareURL {
+            leavePlaylist()
+            scoped?.stop()
             scoped = nil
             await openInternal(url: share, recordPlaylistRelative: true)
             return
@@ -773,6 +795,8 @@ final class PlayerViewModel {
             loadError = String(localized: "Could not open \(item.name): the file may have moved or been deleted.")
             return
         }
+        leavePlaylist()
+        scoped?.stop()
         scoped = resource
         await openInternal(url: resource.url, recordPlaylistRelative: true)
     }
@@ -1071,11 +1095,7 @@ final class PlayerViewModel {
 
     /// Open a folder: list playable files, sort, and play the first.
     func openFolder(_ folderURL: URL, bookmarkData: Data? = nil) async {
-        channels = [:]
-        folderScoped?.stop(); folderScoped = nil
-        if let data = bookmarkData, let res = ScopedResource(bookmark: data) {
-            folderScoped = res
-        }
+        let access = bookmarkData.flatMap { ScopedResource(bookmark: $0) }
         let contents = (try? FileManager.default.contentsOfDirectory(
             at: folderURL, includingPropertiesForKeys: nil)) ?? []
         let files = playableFiles(in: contents)
@@ -1083,6 +1103,8 @@ final class PlayerViewModel {
             loadError = String(localized: "No playable files in \(folderURL.lastPathComponent).")
             return
         }
+        leavePlaylist()
+        folderScoped = access
         let pl = Playlist(items: files, currentIndex: 0, isShuffled: shuffleEnabled)
         playlist = pl
         await openInternal(url: pl.current ?? files[0], recordPlaylistRelative: false)
@@ -1130,7 +1152,8 @@ final class PlayerViewModel {
     /// The track that follows by itself, or nil when playback ends here.
     private var followingTrack: URL? {
         // The engine's own value: the mirrored one arrives a run loop turn after the load returned.
-        guard engine.playbackBackend == .audio, !engine.isLive else { return nil }
+        // A repeated stretch may end with the file, and a prepared track would play over its return.
+        guard engine.playbackBackend == .audio, !engine.isLive, !playsChannelList, abLoop.range == nil else { return nil }
         switch repeatMode {
         case .one: return loadedURL
         case .all: return playlist?.peekNext ?? playlist?.items.first ?? loadedURL
@@ -1140,7 +1163,7 @@ final class PlayerViewModel {
 
     /// Hands the engine the track that follows, so it joins without a gap. Whatever the engine will not
     /// take (a video, a file on a share) still plays through `handleTrackEnded`.
-    private func stageNextTrack() {
+    func stageNextTrack() {
         guard hasMedia else { return }
         guard let next = followingTrack, isAudioExtension(next), !SMBAddress.isSMB(next) else {
             if stagedNext != nil, engine.cancelPreloadedNext() { stagedNext = nil }
@@ -1206,7 +1229,7 @@ final class PlayerViewModel {
     /// Repeat behavior applies to audio only; video keeps the plain
     /// auto-advance-within-a-folder behavior.
     private func handleTrackEnded() {
-        guard let url = loadedURL else { return }
+        guard let url = loadedURL, !isConnecting else { return }
         // B sits in the last second: the file ends before the clock passes it.
         if let range = abLoop.range, duration - range.upperBound < 1 { reopen(at: range.lowerBound); return }
         recents.markFinished(url)
@@ -1214,9 +1237,10 @@ final class PlayerViewModel {
         if playlist?.hasNext != true || playsChannelList { onPlaybackFinished?() }
         #endif
 
+        // A channel that ends is a dropped stream, not a reason to zap to the next one.
+        guard !playsChannelList, !isLive else { return }
         guard backend == .audio else {
-            // A channel that ends is a dropped stream, not a reason to zap to the next one.
-            if playlist?.hasNext == true, !playsChannelList { Task { await playNext() } }
+            if playlist?.hasNext == true { Task { await playNext() } }
             return
         }
 

@@ -21,8 +21,11 @@ struct PlayerNotice: Identifiable, Equatable {
     let text: String
     let kind: Kind
     let seconds: Double
+    /// Drawn in front of the text, warnings only.
+    let symbol: String?
 
-    init(_ text: String, kind: Kind = .info) {
+    init(_ text: String, kind: Kind = .info, symbol: String = "exclamationmark.triangle.fill") {
+        self.symbol = kind == .warning ? symbol : nil
         self.text = text
         self.kind = kind
         self.seconds = kind == .warning ? 6 : 2.5
@@ -37,6 +40,6 @@ struct PlayerNotice: Identifiable, Equatable {
     static func forAudioDelivery(_ delivery: AudioDelivery) -> PlayerNotice? {
         guard delivery == .droppedNoPipeline else { return nil }
         return PlayerNotice(String(localized: "No audio: this source's audio could not be decoded, the video plays silently."),
-                            kind: .warning)
+                            kind: .warning, symbol: "speaker.slash.fill")
     }
 }

@@ -34,9 +34,15 @@ enum LanguageSetting {
             var seen = Set<String>()
             return systemLanguages
                 .compactMap { Locale(identifier: $0).language.languageCode?.identifier }
+                .flatMap(variants)
                 .filter { seen.insert($0).inserted }
-        case let code?: return [code]
+        case let code?: return variants(code)
         }
+    }
+
+    /// Norwegian files are mostly tagged `nor`, which the engine tells apart from Bokmål.
+    private static func variants(_ code: String) -> [String] {
+        ["nb", "nn", "no"].contains(code) ? [code] + ["nb", "no"].filter { $0 != code } : [code]
     }
 
     static func audio(_ defaults: UserDefaults = .standard) -> [String] {

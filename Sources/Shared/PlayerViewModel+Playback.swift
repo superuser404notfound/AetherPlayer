@@ -51,6 +51,7 @@ extension PlayerViewModel {
     func pressABLoop() {
         guard canLoop, !isEnded else { return }
         abLoop = abLoop.pressed(at: currentTime)
+        stageNextTrack()
         showNotice(PlayerNotice(abLoop.noticeText))
     }
 

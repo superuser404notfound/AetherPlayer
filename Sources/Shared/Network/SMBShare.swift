@@ -21,7 +21,9 @@ struct SMBServer: Codable, Identifiable, Hashable, Sendable {
         var address = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !address.contains("://") { address = "smb://" + address }
         guard let parts = URLComponents(string: address), parts.scheme?.lowercased() == "smb",
-              let host = parts.host, !host.isEmpty else { return nil }
+              let host = parts.host?.trimmingCharacters(in: ["[", "]"]), !host.isEmpty,
+              // SMBClient traps on a port that is out of range.
+              parts.port.map({ (1...65535).contains($0) }) ?? true else { return nil }
         return (host, parts.port)
     }
 }
@@ -41,12 +43,17 @@ enum SMBAddress {
     static func url(server: SMBServer, share: String, path: String = "") -> URL? {
         var parts = URLComponents()
         parts.scheme = "smb"
-        parts.host = server.host
+        parts.host = urlHost(server)
         parts.port = server.port
         if !server.user.isEmpty { parts.user = server.user }
         let segments = [share] + path.split(separator: "/").map(String.init)
         parts.path = "/" + segments.joined(separator: "/")
         return parts.url
+    }
+
+    /// An IPv6 address needs its brackets inside a URL.
+    static func urlHost(_ server: SMBServer) -> String {
+        server.host.contains(":") ? "[\(server.host)]" : server.host
     }
 
     static func parts(_ url: URL) -> (share: String, path: String)? {
@@ -114,7 +121,7 @@ enum SMBShareClient {
         guard let (share, path) = SMBAddress.parts(url), !path.isEmpty else { throw URLError(.badURL) }
         var address = URLComponents()
         address.scheme = "smb"
-        address.host = server.host
+        address.host = SMBAddress.urlHost(server)
         address.port = server.port
         guard let root = address.url else { throw URLError(.badURL) }
         let connection = try await SMBConnection.connect(

@@ -16,11 +16,20 @@ enum SubtitleFiles {
     }
 
     /// The names among `names` that belong to `mediaName`, the plain one first.
-    static func matches(for mediaName: String, in names: [String]) -> [String] {
+    /// VobSub is a pair, opened by its `.idx`, which finds the `.sub` beside it. That needs both on
+    /// disk (`pairs`), and without them its `.sub` is left out, since it cannot be read alone.
+    static func matches(for mediaName: String, in names: [String], pairs: Bool = false) -> [String] {
+        let lowercased = Set(names.map { $0.lowercased() })
         let base = (mediaName as NSString).deletingPathExtension.lowercased()
         guard !base.isEmpty else { return [] }
         return names.filter { name in
-            guard extensions.contains((name as NSString).pathExtension.lowercased()) else { return false }
+            let ext = (name as NSString).pathExtension.lowercased()
+            let other = (name as NSString).deletingPathExtension.lowercased()
+            if ext == "idx" {
+                guard pairs, lowercased.contains(other + ".sub") else { return false }
+            } else {
+                guard extensions.contains(ext), ext != "sub" || !lowercased.contains(other + ".idx") else { return false }
+            }
             let stem = (name as NSString).deletingPathExtension.lowercased()
             return stem == base || stem.hasPrefix(base + ".")
         }
@@ -62,7 +71,7 @@ enum SubtitleFiles {
     static func tracks(nextTo media: URL, fileManager: FileManager = .default) -> [ExternalSubtitleTrack] {
         let folder = media.deletingLastPathComponent()
         let names = (try? fileManager.contentsOfDirectory(atPath: folder.path)) ?? []
-        return matches(for: media.lastPathComponent, in: names).map {
+        return matches(for: media.lastPathComponent, in: names, pairs: true).map {
             track(url: folder.appendingPathComponent($0), name: $0, mediaName: media.lastPathComponent)
         }
     }

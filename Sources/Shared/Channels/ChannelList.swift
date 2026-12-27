@@ -8,6 +8,8 @@ struct Channel: Identifiable, Hashable, Sendable {
     let logo: URL?
     let url: URL
     let headers: [String: String]
+    /// False for a film, which providers list next to their channels.
+    var isLive = true
 }
 
 /// A saved M3U list. Its address often holds an account name and a password, so it is kept in the Keychain.
@@ -36,7 +38,17 @@ enum M3U {
     static let maxBytes = 200 * 1024 * 1024
 
     /// An HLS stream uses the same extension and the same first line. Its own tags tell it apart.
-    static func isHLS(_ text: String) -> Bool { text.contains("#EXT-X-") }
+    /// Not by any `#EXT-X-` tag: some panels put one of those into their channel lists.
+    static func isHLS(_ text: String) -> Bool {
+        ["#EXT-X-TARGETDURATION", "#EXT-X-STREAM-INF", "#EXT-X-MEDIA-SEQUENCE"].contains { text.contains($0) }
+    }
+
+    /// A stated length or a film's file extension means there is an end to play to.
+    static func isLive(_ url: URL, seconds: Double) -> Bool {
+        !url.isFileURL && seconds <= 0 && !filmExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    private static let filmExtensions = videoExtensions.union(["mp3", "flac", "m4a"]).subtracting(["ts", "m2ts", "mts", "flv"])
 
     /// Whether an address the user typed is a channel list and not a stream. `.m3u8` is left to the
     /// player, since nearly all of those are HLS.
@@ -48,14 +60,15 @@ enum M3U {
 
     static func parse(_ text: String, base: URL?) -> [Channel] {
         var channels: [Channel] = []
-        var name = "", group = "", logo: URL?, headers: [String: String] = [:]
-        func reset() { name = ""; group = ""; logo = nil; headers = [:] }
+        var name = "", group = "", logo: URL?, headers: [String: String] = [:], seconds = 0.0
+        func reset() { name = ""; group = ""; logo = nil; headers = [:]; seconds = 0 }
 
         text.enumerateLines { raw, _ in
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty { return }
             if let info = line.dropping("#EXTINF:") {
                 let (attributes, title) = splitInfo(info)
+                seconds = Double(info.prefix { $0.isNumber || $0 == "-" || $0 == "." }) ?? 0
                 name = title.isEmpty ? attributes["tvg-name"] ?? "" : title
                 group = attributes["group-title"] ?? ""
                 logo = attributes["tvg-logo"].flatMap { URL(string: $0) }.flatMap { isHTTP($0) ? $0 : nil }
@@ -89,7 +102,8 @@ enum M3U {
             guard let url = URL(string: parts[0], relativeTo: base)?.absoluteURL,
                   isHTTP(url) || (url.isFileURL && base?.isFileURL == true) else { return }
             channels.append(Channel(id: channels.count, name: name.isEmpty ? url.deletingPathExtension().lastPathComponent : name,
-                                    group: group, logo: logo, url: url, headers: headers))
+                                    group: group, logo: logo, url: url, headers: headers,
+                                    isLive: isLive(url, seconds: seconds)))
         }
         return channels
     }
@@ -128,7 +142,10 @@ enum M3U {
         } else {
             var request = URLRequest(url: url)
             request.cachePolicy = .reloadIgnoringLocalCacheData
-            let (body, response) = try await URLSession.shared.data(for: request)
+            // Ephemeral, so neither the list nor its address with the account lands in a cache on disk.
+            let session = URLSession(configuration: .ephemeral)
+            defer { session.finishTasksAndInvalidate() }
+            let (body, response) = try await session.data(for: request)
             if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
                 throw Failure.http(status)
             }

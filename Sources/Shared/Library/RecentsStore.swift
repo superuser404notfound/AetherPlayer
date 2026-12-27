@@ -107,7 +107,26 @@ final class RecentsStore {
         guard let data = defaults.data(forKey: key),
               let decoded = try? JSONDecoder().decode([RecentItem].self, from: data) else { return }
         items = decoded
+        #if os(iOS)
+        dropWebAddresses()
+        #endif
     }
+
+    #if os(iOS)
+    /// Earlier builds recorded streams too, with whatever account sat in their address. Runs once.
+    private func dropWebAddresses() {
+        let done = "recents.webAddressesDropped"
+        guard !defaults.bool(forKey: done) else { return }
+        items.removeAll { item in
+            var stale = false
+            let url = try? URL(resolvingBookmarkData: item.bookmarkData, options: [.withoutUI, .withoutMounting],
+                               relativeTo: nil, bookmarkDataIsStale: &stale)
+            return url.map { !$0.isFileURL } ?? false
+        }
+        save()
+        defaults.set(true, forKey: done)
+    }
+    #endif
 
     private func save() {
         guard let data = try? JSONEncoder().encode(items) else { return }
