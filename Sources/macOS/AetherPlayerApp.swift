@@ -68,7 +68,7 @@ struct AetherPlayerApp: App {
                     if let model { SnapshotSaver.captureAndSave(model: model) }
                 }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
-                .disabled(model?.hasMedia != true)
+                .disabled(model?.hasMedia != true || model?.backend == .audio)
             }
             // The value first, as in the Audio menu. The video surface also takes [ ] and \ bare (the
             // keys IINA and mpv use); the Command versions here are the ones a text field cannot eat.

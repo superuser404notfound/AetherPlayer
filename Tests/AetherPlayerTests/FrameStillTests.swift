@@ -110,6 +110,12 @@ struct FrameStillTests {
         #expect(try read(still.data(as: .png)).image.width == 64)
     }
 
+    @Test func theNameFitsTheFileSystem() {
+        #expect(snapshotFilename(movieName: "a/b.mkv", at: 754) == "a-b @ 12.34.png")
+        let long = snapshotFilename(movieName: String(repeating: "映画", count: 60) + ".mkv", at: 754, type: .heic)
+        #expect(long.utf8.count <= 255 && long.hasSuffix("画 @ 12.34.heic"))
+    }
+
     @Test func theNameEndsInTheFormat() {
         #expect(snapshotFilename(movieName: "Film.mkv", at: 754, type: FrameStill.Format.heicHDR.type) == "Film @ 12.34.heic")
         #expect(snapshotFilename(movieName: "Film.mkv", at: 754, type: FrameStill.Format.pngHDR.type) == "Film @ 12.34.png")

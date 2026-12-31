@@ -27,7 +27,7 @@ extension PlayerViewModel {
     /// Moves the paused picture by one frame. While playing, the first press pauses.
     func stepFrame(forward: Bool) {
         guard canStepFrames else { return }
-        if state == .playing { togglePlayPause(); return }
+        if state == .playing || holdsForCapture { togglePlayPause(); return }
         let frame = TransportMath.frameSeconds(rate: engine.sourceVideoFrameRate)
         let target = (frameStepTarget ?? currentTime) + (forward ? frame : -frame)
         frameStepTarget = max(0, min(target, max(0, duration - frame)))

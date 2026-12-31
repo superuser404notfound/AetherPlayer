@@ -13,7 +13,9 @@ func recentsThumbnailTime(duration: Double) -> Double {
 /// back to "Frame" when the source name is empty.
 func snapshotFilename(movieName: String, at seconds: Double, type: UTType = .png) -> String {
     let base = (movieName as NSString).deletingPathExtension
-    let safeBase = base.isEmpty ? "Frame" : base
+    // A URL's last component can hold a decoded slash, and a file name ends at 255 bytes.
+    var safeBase = base.isEmpty ? "Frame" : base.replacingOccurrences(of: "/", with: "-")
+    while safeBase.utf8.count > 200 { safeBase.removeLast() }
     let stamp = formatTimecode(seconds).replacingOccurrences(of: ":", with: ".")
     return "\(safeBase) @ \(stamp).\(type.preferredFilenameExtension ?? "png")"
 }

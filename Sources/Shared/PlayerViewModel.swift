@@ -158,6 +158,9 @@ final class PlayerViewModel {
     var isOpening: Bool { isConnecting || (!hasMedia && state == .loading) }
     /// Moves with every open, stop and cancel, so an open that waited on a share can tell it is stale.
     @ObservationIgnored private var openGeneration = 0
+    /// Playback stands still for a frame capture and goes on by itself. A press on play/pause in that moment
+    /// means "pause", so it only clears this.
+    @ObservationIgnored private(set) var holdsForCapture = false
     /// Subtitle files copied off a share for this session.
     @ObservationIgnored private var subtitleCopies: URL?
     /// Security scope of subtitle files the user picked by hand, held while the session may read them.
@@ -551,6 +554,7 @@ final class PlayerViewModel {
         DiagnosticsLog.shared.note(
             "open \(DiagnosticsLog.describe(url)) forceLive=\(forceLive)")
         openGeneration += 1
+        holdsForCapture = false
         isConnecting = false
         let generation = openGeneration
         let previousURL = loadedURL
@@ -705,6 +709,7 @@ final class PlayerViewModel {
     /// with CancellationError, which openInternal swallows.
     func cancelLoading() {
         openGeneration += 1
+        holdsForCapture = false
         isConnecting = false
         engine.stop()
         releaseSubtitleFiles()
@@ -809,6 +814,11 @@ final class PlayerViewModel {
     func dismissResumeMessage() { resumeMessage = nil }
 
     func togglePlayPause() {
+        if holdsForCapture {
+            holdsForCapture = false
+            flushPosition()
+            return
+        }
         switch state {
         case .playing:
             flushPosition()
@@ -842,6 +852,7 @@ final class PlayerViewModel {
         cancelXCallback()
         flushPosition()
         openGeneration += 1
+        holdsForCapture = false
         isConnecting = false
         engine.stop()
         releaseSubtitleFiles()
@@ -1071,25 +1082,44 @@ final class PlayerViewModel {
 
     /// The frame on screen, and the time it is from. Nil when there is none to be had, which shows a notice.
     ///
-    /// Playback stops for the read (well under a second): a running software session hands out only a frame
-    /// decoded again, in 8-bit sRGB, and a running live one none at all. Dolby Vision is decoded again either
-    /// way and can take seconds, so that keeps playing.
+    /// Playback stops for the read: a running software session hands out only a frame decoded again, in
+    /// 8-bit sRGB, and a running live one none at all. A readback takes well under a second. AirPlay and the
+    /// upscaler make the engine decode again anyway, which can take ten, so playback goes on after one second
+    /// whether the frame is there or not. Dolby Vision always decodes and never stops.
     func captureStill() async -> (still: FrameStill, seconds: Double)? {
         guard hasMedia else { return nil }
-        let url = loadedURL
-        let pauses = isPlaying && engine.sourceVideoFormat != .dolbyVision
-        if pauses { engine.pause() }
+        let generation = openGeneration
         let seconds = currentTime
+        // play() in the last half second of a file starts it over, so there it keeps running.
+        let nearEnd = !isLive && duration > 0 && seconds >= duration - 1
+        var resume: Task<Void, Never>?
+        if isPlaying, !nearEnd, engine.sourceVideoFormat != .dolbyVision {
+            holdsForCapture = true
+            engine.pause()
+            resume = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled { self?.endCaptureHold(generation) }
+            }
+        }
         let frame = await engine.captureDisplayedFrame()
-        guard loadedURL == url else { return nil }
-        if pauses { engine.play() }
+        if let resume {
+            resume.cancel()
+            endCaptureHold(generation)
+        }
+        guard generation == openGeneration else { return nil }
         if let frame { return (FrameStill(frame), seconds) }
         rebuildFrameExtractorIfDiscTitleChanged()
         if let image = await frameExtractor?.snapshot(at: seconds) {
             return (FrameStill(image: image, buffer: nil), seconds)
         }
-        if loadedURL == url { showNotice(.frameNotSaved) }
+        if generation == openGeneration { showNotice(.frameNotSaved) }
         return nil
+    }
+
+    private func endCaptureHold(_ generation: Int) {
+        guard generation == openGeneration, holdsForCapture else { return }
+        holdsForCapture = false
+        engine.play()
     }
 
     /// A disc title switch reloads the engine but keeps the session extractor, which is pinned to the
