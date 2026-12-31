@@ -265,7 +265,6 @@ struct WindowAccessor: NSViewRepresentable {
 /// SwiftUI may construct this struct more than once, and each construction would start an engine.
 struct PlayerWindowView: View {
     @State private var session: PlayerSession?
-    @State private var engineFailed = false
     @State private var windowRef = WindowRef()
     /// Finder opens that started the app and reached this window before its session existed.
     @State private var launchURLs: [URL] = []
@@ -285,11 +284,6 @@ struct PlayerWindowView: View {
                     }
                 }
                 .environment(\.playerWindow, windowRef.window)
-            } else if engineFailed {
-                Text("AetherEngine failed to initialize.")
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.black)
             } else {
                 Color.black
             }
@@ -318,24 +312,20 @@ struct PlayerWindowView: View {
         }
         .onAppear {
             PlayerWindowRegistry.shared.openWindow = openWindow
-            guard session == nil, !engineFailed else { return }
-            do {
-                let session = PlayerSession(model: try PlayerViewModel())
-                self.session = session
-                if let window = windowRef.window { session.attach(window) }
-                PlayerWindowRegistry.shared.register(session)
-                let urls = launchURLs
-                launchURLs = []
-                if let first = urls.first { session.open(first) }
-                urls.dropFirst().forEach(PlayerWindowRegistry.shared.openFromFinder)
-                let requests = launchRequests
-                launchRequests = []
-                var rest = requests[...]
-                if urls.isEmpty, let first = rest.popFirst() { session.open(first) }
-                rest.forEach(PlayerWindowRegistry.shared.openXCallback)
-            } catch {
-                engineFailed = true
-            }
+            guard session == nil else { return }
+            let session = PlayerSession(model: PlayerViewModel())
+            self.session = session
+            if let window = windowRef.window { session.attach(window) }
+            PlayerWindowRegistry.shared.register(session)
+            let urls = launchURLs
+            launchURLs = []
+            if let first = urls.first { session.open(first) }
+            urls.dropFirst().forEach(PlayerWindowRegistry.shared.openFromFinder)
+            let requests = launchRequests
+            launchRequests = []
+            var rest = requests[...]
+            if urls.isEmpty, let first = rest.popFirst() { session.open(first) }
+            rest.forEach(PlayerWindowRegistry.shared.openXCallback)
         }
         .onChange(of: windowRef) { _, ref in
             if let window = ref.window { session?.attach(window) }

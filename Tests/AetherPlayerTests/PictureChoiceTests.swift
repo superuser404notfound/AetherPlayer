@@ -145,7 +145,7 @@ final class PictureAreaRunTests: XCTestCase {
     }
 
     func testLateResultAfterResetIsDropped() async throws {
-        let model = try PlayerViewModel()
+        let model = PlayerViewModel()
         let stills = GatedStills()
         let run = model.runPictureAreaScan(source: stills, duration: 7200, displayAspect: 16.0 / 9.0)
         model.resetPicture(seedFromSettings: false)
@@ -157,7 +157,7 @@ final class PictureAreaRunTests: XCTestCase {
     /// A replay or a seek from the end reopens the same file; with History off nothing is cached, so
     /// the area has to survive the reset or the bars come back until a new scan.
     func testReopeningTheSameFileKeepsTheArea() throws {
-        let model = try PlayerViewModel()
+        let model = PlayerViewModel()
         let scope = PictureArea(rect: CGRect(x: 0, y: 0.128, width: 1, height: 0.744), snappedRatio: 2.39)
         model.detectedPictureArea = scope
         model.resetPicture(seedFromSettings: false, keepsArea: true)

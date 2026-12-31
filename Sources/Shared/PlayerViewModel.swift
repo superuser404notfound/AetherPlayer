@@ -329,8 +329,8 @@ final class PlayerViewModel {
     }
     private var xCallback: XCallbackSession?
 
-    init() throws {
-        self.engine = try AetherEngine()
+    init() {
+        self.engine = AetherEngine()
         // AE#929: without an offset the engine keeps only the minimum of decoded bitmap history around
         // the playhead instead of 60 s. `setSubtitleDelay` raises it for an earlier offset.
         engine.maximumSubtitleOffsetSeconds = 0
