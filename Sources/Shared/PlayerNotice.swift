@@ -31,6 +31,10 @@ struct PlayerNotice: Identifiable, Equatable {
         self.seconds = kind == .warning ? 6 : 2.5
     }
 
+    static var frameNotSaved: PlayerNotice {
+        PlayerNotice(String(localized: "This frame could not be saved."), kind: .warning)
+    }
+
     /// The line for a session whose audio was dropped, or nil for every delivery that is merely a
     /// description of a healthy session.
     ///

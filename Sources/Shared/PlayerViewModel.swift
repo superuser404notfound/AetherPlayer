@@ -1069,12 +1069,27 @@ final class PlayerViewModel {
 
     // MARK: - Snapshot
 
-    /// Capture the current frame at full resolution. Nil when nothing is
-    /// loaded. Uses the session extractor's frame-accurate path.
-    func snapshotCurrentFrame() async -> CGImage? {
+    /// The frame on screen, and the time it is from. Nil when there is none to be had, which shows a notice.
+    ///
+    /// Playback stops for the read (well under a second): a running software session hands out only a frame
+    /// decoded again, in 8-bit sRGB, and a running live one none at all. Dolby Vision is decoded again either
+    /// way and can take seconds, so that keeps playing.
+    func captureStill() async -> (still: FrameStill, seconds: Double)? {
+        guard hasMedia else { return nil }
+        let url = loadedURL
+        let pauses = isPlaying && engine.sourceVideoFormat != .dolbyVision
+        if pauses { engine.pause() }
+        let seconds = currentTime
+        let frame = await engine.captureDisplayedFrame()
+        guard loadedURL == url else { return nil }
+        if pauses { engine.play() }
+        if let frame { return (FrameStill(frame), seconds) }
         rebuildFrameExtractorIfDiscTitleChanged()
-        guard let frameExtractor else { return nil }
-        return await frameExtractor.snapshot(at: currentTime)
+        if let image = await frameExtractor?.snapshot(at: seconds) {
+            return (FrameStill(image: image, buffer: nil), seconds)
+        }
+        if loadedURL == url { showNotice(.frameNotSaved) }
+        return nil
     }
 
     /// A disc title switch reloads the engine but keeps the session extractor, which is pinned to the

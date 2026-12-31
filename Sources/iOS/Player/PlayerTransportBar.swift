@@ -4,13 +4,15 @@ import AetherEngine
 /// Bottom transport bar: touch scrubber (leading/trailing monospaced timecodes)
 /// over a controls row (-10s / play-pause / +10s), with the backend badge. The
 /// touch analog of macOS `TransportBar` (`Sources/macOS/Views/TransportBar.swift`),
-/// dropping the volume slider, prev/next, rate menu, snapshot, shuffle/repeat and
+/// dropping the volume slider, prev/next, rate menu, shuffle/repeat and
 /// hover (touch has none of those) in favor of skip buttons for the arrow-key skip
 /// macOS gets for free.
 struct PlayerTransportBar: View {
     let model: PlayerViewModel
     @Binding var scrubbing: Bool
     @Binding var scrubFraction: Double
+    let capturingFrame: Bool
+    let onSaveFrame: () -> Void
 
     private var liveRange: ClosedRange<Double>? { model.scrubLiveRange }
     var body: some View {
@@ -46,6 +48,18 @@ struct PlayerTransportBar: View {
                     }
                     .buttonStyle(.plain)
                     Spacer(minLength: 0)
+                }
+                if model.backend != .audio {
+                    Button(action: onSaveFrame) {
+                        Image(systemName: "camera")
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(.white.opacity(capturingFrame ? 0.35 : 0.8))
+                            .padding(8)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(capturingFrame || !model.hasMedia)
+                    .accessibilityLabel(Text("Save Frame"))
                 }
                 Menu {
                     ForEach(model.offeredRates, id: \.self) { r in

@@ -136,6 +136,7 @@ struct TransportBar: View {
                     .buttonStyle(.plain)
                     .aetherHover()
                     .disabled(!model.hasMedia)
+                    .help(String(localized: "Save Frame"))
                 }
 
                 Button(action: onTracksTapped) {

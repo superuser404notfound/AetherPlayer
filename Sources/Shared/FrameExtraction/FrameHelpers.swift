@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// Representative keyframe time for a recents thumbnail: about 10% into the
 /// runtime, clamped to the valid range. Returns 0 when duration is unknown.
@@ -7,14 +8,14 @@ func recentsThumbnailTime(duration: Double) -> Double {
     return min(max(duration * 0.1, 0), duration)
 }
 
-/// Default filename for a saved frame: "<base> @ <timecode>.png", with the
+/// Default filename for a saved frame: "<base> @ <timecode>.<png or heic>", with the
 /// timecode colons swapped for dots so the name is filesystem-safe. Falls
 /// back to "Frame" when the source name is empty.
-func snapshotFilename(movieName: String, at seconds: Double) -> String {
+func snapshotFilename(movieName: String, at seconds: Double, type: UTType = .png) -> String {
     let base = (movieName as NSString).deletingPathExtension
     let safeBase = base.isEmpty ? "Frame" : base
     let stamp = formatTimecode(seconds).replacingOccurrences(of: ":", with: ".")
-    return "\(safeBase) @ \(stamp).png"
+    return "\(safeBase) @ \(stamp).\(type.preferredFilenameExtension ?? "png")"
 }
 
 /// Leading-edge x offset for the scrub-preview overlay so it centers on the

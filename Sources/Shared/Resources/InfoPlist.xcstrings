@@ -161,6 +161,161 @@
           }
         }
       }
+    },
+    "NSPhotoLibraryAddUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer přidá uložený snímek z videa do vaší knihovny fotek."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer føjer et gemt billede fra en video til dit fotobibliotek."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer fügt ein gesichertes Bild aus einem Video deiner Fotomediathek hinzu."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το AetherPlayer προσθέτει ένα αποθηκευμένο καρέ βίντεο στη φωτοθήκη σας."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer añade un fotograma guardado de un vídeo a tu fototeca."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer lisää videosta tallennetun kuvan kuvakirjastoosi."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer ajoute une image enregistrée d’une vidéo à votre photothèque."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer dodaje spremljenu sličicu videozapisa u vašu fototeku."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az AetherPlayer egy videóból mentett képkockát ad a fotótárához."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer aggiunge un fotogramma salvato da un video alla tua libreria foto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayerは、保存したビデオのフレームを写真ライブラリに追加します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer가 저장한 비디오 프레임을 사진 보관함에 추가합니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer legger til et arkivert bilde fra en video i bildebiblioteket ditt."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer voegt een bewaard videobeeld toe aan je fotobibliotheek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer dodaje zapisaną klatkę wideo do biblioteki zdjęć."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O AetherPlayer adiciona um quadro salvo de um vídeo à sua fototeca."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O AetherPlayer adiciona um fotograma guardado de um vídeo à sua fototeca."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer adaugă un cadru video salvat în biblioteca dvs. foto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer добавляет сохранённый кадр видео в Вашу медиатеку."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer pridá uloženú snímku z videa do vašej knižnice fotiek."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer lägger till en sparad bildruta från en video i ditt bildbibliotek."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer, bir videodan kaydedilen kareyi fotoğraf arşivinize ekler."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer додає збережений кадр відео до вашої фототеки."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer 会将存储的视频画面添加到你的照片图库。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AetherPlayer 會將儲存的影片畫面加入你的照片圖庫。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

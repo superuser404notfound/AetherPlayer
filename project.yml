@@ -241,6 +241,8 @@ targets:
         # Shown when the app first reaches a share or a server in the home network. Translated in
         # InfoPlist.xcstrings.
         NSLocalNetworkUsageDescription: AetherPlayer connects to network shares and media servers in your local network when you open something from them.
+        # "Save Image" in the share sheet of a saved frame. Translated in InfoPlist.xcstrings.
+        NSPhotoLibraryAddUsageDescription: AetherPlayer adds a saved video frame to your photo library.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait

@@ -11,6 +11,9 @@ struct PlayerChrome: View {
     @State private var trackpadLiveFrames = false
     @State private var showTracks = false
     @State private var showStats = false
+    /// Held here, not in the transport bar: the bar leaves when the controls hide and would take the sheet along.
+    @State private var savedFrame: DiagnosticsSnapshot?
+    @State private var capturingFrame = false
 
     private let hideInterval: TimeInterval = 3.5
 
@@ -47,7 +50,8 @@ struct PlayerChrome: View {
                 VStack {
                     PlayerTopBar(model: model, onTracks: { showTracks = true; bumpActivity() })
                     Spacer()
-                    PlayerTransportBar(model: model, scrubbing: $scrubbing, scrubFraction: $scrubFraction)
+                    PlayerTransportBar(model: model, scrubbing: $scrubbing, scrubFraction: $scrubFraction,
+                                       capturingFrame: capturingFrame, onSaveFrame: saveFrame)
                 }
                 .transition(.opacity)
             }
@@ -106,9 +110,10 @@ struct PlayerChrome: View {
         .animation(.easeInOut(duration: 0.2), value: model.airPlayPictureStaysLocal)
         .gesture(TrackpadScrubGesture { trackpadScrub($0) })
         .sheet(isPresented: $showTracks) { TracksSheet(model: model, showStats: $showStats) }
+        .sheet(item: $savedFrame) { DiagnosticsShareSheet(url: $0.url) }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             guard controlsVisible else { return }          // hidden: leave hidden
-            if scrubbing || showTracks {                   // keep up while scrubbing / sheet open
+            if scrubbing || showTracks || savedFrame != nil {                   // keep up while scrubbing / sheet open
                 lastActivity = Date(); return
             }
             if shouldHideControls(now: Date().timeIntervalSinceReferenceDate,
@@ -161,6 +166,15 @@ struct PlayerChrome: View {
             scrubbing = false
             model.scrubPreview.clear()
             lastActivity = Date()
+        }
+    }
+    private func saveFrame() {
+        guard !capturingFrame else { return }
+        capturingFrame = true
+        bumpActivity()
+        Task {
+            savedFrame = await FrameShare.capture(model)
+            capturingFrame = false
         }
     }
     /// A user action (skip / play / open tracks): reset the timer and ensure controls are up.
