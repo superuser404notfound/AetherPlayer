@@ -918,7 +918,7 @@ final class PlayerViewModel {
             return
         }
         Task {
-            await engine.seek(to: seconds)
+            await engine.seek(to: seconds, exact: true)
             scrubPreview.clearLive(ifStill: hold)
         }
     }
