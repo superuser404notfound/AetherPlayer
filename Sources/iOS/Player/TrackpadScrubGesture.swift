@@ -32,7 +32,8 @@ struct TrackpadScrubGesture: UIGestureRecognizerRepresentable {
                                                                                    travelY: translation.y)
             }
             if coordinator.horizontal == true {
-                onEvent(.moved(deltaX: translation.x - coordinator.reportedX))
+                onEvent(.moved(deltaX: translation.x - coordinator.reportedX,
+                               speed: abs(pan.velocity(in: pan.view).x)))
                 coordinator.reportedX = translation.x
             }
         case .ended:

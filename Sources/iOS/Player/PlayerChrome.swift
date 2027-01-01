@@ -138,7 +138,7 @@ struct PlayerChrome: View {
     /// fingers (AetherPlayer#21); live keeps the thumbnail above the bar.
     private func trackpadScrub(_ event: TrackpadScrubEvent) {
         switch event {
-        case .moved(let deltaX):
+        case .moved(let deltaX, let speed):
             guard model.scrubSpanSeconds > 0 else { return }
             let current = trackpadScrubbing ? scrubFraction : model.playbackFraction
             if !trackpadScrubbing {
@@ -147,7 +147,8 @@ struct PlayerChrome: View {
                 scrubbing = true
                 bumpActivity()
             }
-            scrubFraction = PlayerTouchInput.scrubFraction(from: current, deltaX: deltaX)
+            scrubFraction = PlayerTouchInput.scrubFraction(from: current, deltaX: deltaX, speed: speed,
+                                                          spanSeconds: model.scrubSpanSeconds)
             if !trackpadLiveFrames {
                 model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.scrubSpanSeconds)
             } else {

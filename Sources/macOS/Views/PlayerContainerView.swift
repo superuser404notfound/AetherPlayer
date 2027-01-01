@@ -99,7 +99,7 @@ struct PlayerContainerView: View {
     /// itself follows the fingers (AetherPlayer#21); live keeps the thumbnail above the bar.
     private func trackpadScrub(_ event: TrackpadScrubEvent) {
         switch event {
-        case .moved(let deltaX):
+        case .moved(let deltaX, let speed):
             guard model.scrubSpanSeconds > 0 else { return }
             let current = trackpadScrubbing ? scrubFraction : model.playbackFraction
             if !trackpadScrubbing {
@@ -109,7 +109,8 @@ struct PlayerContainerView: View {
                 model.scrubPreview.prewarm()
             }
             bumpActivity()
-            scrubFraction = PlayerTouchInput.scrubFraction(from: current, deltaX: deltaX)
+            scrubFraction = PlayerTouchInput.scrubFraction(from: current, deltaX: deltaX, speed: speed,
+                                                          spanSeconds: model.scrubSpanSeconds)
             if !trackpadLiveFrames {
                 model.scrubPreview.update(fraction: scrubFraction, durationSeconds: model.scrubSpanSeconds)
             } else {
@@ -250,6 +251,7 @@ private struct ClickView: NSViewRepresentable {
         var onTrackpadScrub: ((TrackpadScrubEvent) -> Void)?
         private var scrollTranslation = CGPoint.zero
         private var scrollHorizontal: Bool?
+        private var lastScrollTime: TimeInterval = 0
         private var pendingSingle: DispatchWorkItem?
         /// Single-click wait and double-click window. Shorter than the system
         /// default for a snappier single click.
@@ -268,16 +270,23 @@ private struct ClickView: NSViewRepresentable {
             if event.phase.contains(.began) {
                 scrollTranslation = .zero
                 scrollHorizontal = nil
+                lastScrollTime = 0
             }
             if event.phase.contains(.began) || event.phase.contains(.changed) {
+                let deltaX = PlayerTouchInput.fingerDeltaX(scrollingDeltaX: event.scrollingDeltaX,
+                                                           followsFingers: event.isDirectionInvertedFromDevice)
+                // Events can arrive bunched, which would read as a very fast swipe.
+                let elapsed = max(event.timestamp - lastScrollTime, 1.0 / 120)
+                let speed = lastScrollTime > 0 ? abs(deltaX) / elapsed : 0
+                lastScrollTime = event.timestamp
                 if scrollHorizontal == true {
-                    onTrackpadScrub?(.moved(deltaX: event.scrollingDeltaX))
+                    onTrackpadScrub?(.moved(deltaX: deltaX, speed: speed))
                 } else if scrollHorizontal == nil {
-                    scrollTranslation.x += event.scrollingDeltaX
+                    scrollTranslation.x += deltaX
                     scrollTranslation.y += event.scrollingDeltaY
                     scrollHorizontal = PlayerTouchInput.trackpadScrubIsHorizontal(travelX: scrollTranslation.x,
                                                                                  travelY: scrollTranslation.y)
-                    if scrollHorizontal == true { onTrackpadScrub?(.moved(deltaX: scrollTranslation.x)) }
+                    if scrollHorizontal == true { onTrackpadScrub?(.moved(deltaX: scrollTranslation.x, speed: speed)) }
                 }
             } else if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
                 if scrollHorizontal == true {

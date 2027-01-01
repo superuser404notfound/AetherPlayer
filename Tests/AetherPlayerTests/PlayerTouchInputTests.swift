@@ -46,15 +46,39 @@ struct PlayerTouchInputTests {
     @Test func zoneZeroWidthIsNone() {
         #expect(PlayerTouchInput.zone(forStartX: 10, width: 0) == .none)
     }
-    @Test func trackpadScrubMovesByFixedTravel() {
+    private let film = 7_200.0
+    private func scrub(from current: Double, deltaX: CGFloat, speed: CGFloat, span: Double) -> Double {
+        PlayerTouchInput.scrubFraction(from: current, deltaX: deltaX, speed: speed, spanSeconds: span)
+    }
+    @Test func fastTrackpadSwipeCrossesTheTimelineInFixedTravel() {
         let quarter = PlayerTouchInput.trackpadScrubPointsPerTimeline / 4
-        #expect(PlayerTouchInput.scrubFraction(from: 0.5, deltaX: quarter) == 0.75)
-        #expect(PlayerTouchInput.scrubFraction(from: 0.5, deltaX: -quarter) == 0.25)
+        let fast = PlayerTouchInput.trackpadScrubFastSpeed
+        #expect(abs(scrub(from: 0.5, deltaX: quarter, speed: fast, span: film) - 0.75) < 1e-9)
+        #expect(abs(scrub(from: 0.5, deltaX: -quarter, speed: fast, span: film) - 0.25) < 1e-9)
+    }
+    @Test func slowTrackpadSwipeMovesAFrameEveryTwoPoints() {
+        let moved = (scrub(from: 0.5, deltaX: 2, speed: 50, span: film) - 0.5) * film
+        #expect(abs(moved - 0.04) < 1e-6)
+    }
+    @Test func trackpadScrubRateOnlyRisesWithSpeed() {
+        let rates = stride(from: CGFloat(0), through: 3_000, by: 100).map {
+            PlayerTouchInput.trackpadScrubSecondsPerPoint(speed: $0, spanSeconds: film)
+        }
+        #expect(zip(rates, rates.dropFirst()).allSatisfy { $0 <= $1 })
+    }
+    @Test func shortClipKeepsOneRate() {
+        let slow = PlayerTouchInput.trackpadScrubSecondsPerPoint(speed: 0, spanSeconds: 40)
+        let fast = PlayerTouchInput.trackpadScrubSecondsPerPoint(speed: 5_000, spanSeconds: 40)
+        #expect(slow == 0.01 && fast == 0.01)
+    }
+    @Test func swipeFollowsTheFingersWithNaturalScrollingOff() {
+        #expect(PlayerTouchInput.fingerDeltaX(scrollingDeltaX: 5, followsFingers: true) == 5)
+        #expect(PlayerTouchInput.fingerDeltaX(scrollingDeltaX: -5, followsFingers: false) == 5)
     }
     @Test func trackpadScrubClampsToTimeline() {
         let full = PlayerTouchInput.trackpadScrubPointsPerTimeline
-        #expect(PlayerTouchInput.scrubFraction(from: 0.9, deltaX: full) == 1)
-        #expect(PlayerTouchInput.scrubFraction(from: 0.1, deltaX: -full) == 0)
+        #expect(scrub(from: 0.9, deltaX: full, speed: 5_000, span: film) == 1)
+        #expect(scrub(from: 0.1, deltaX: -full, speed: 5_000, span: film) == 0)
     }
     @Test func trackpadScrubPicksDirectionAfterLockDistance() {
         let lock = PlayerTouchInput.trackpadScrubAxisLockDistance
