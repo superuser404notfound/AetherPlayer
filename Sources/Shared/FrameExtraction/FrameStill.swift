@@ -31,7 +31,7 @@ struct FrameStill: @unchecked Sendable {
 
     /// The first is the default.
     let formats: [Format]
-    /// sRGB, 8 bits. What is left of a frame the engine had to decode again, Dolby Vision above all.
+    /// sRGB, 8 bits. The only picture there is when the engine has no buffer to hand over.
     private let image: CGImage
     private let buffer: CVPixelBuffer?
     private let colorSpace: CGColorSpace?

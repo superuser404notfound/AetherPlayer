@@ -1082,8 +1082,8 @@ final class PlayerViewModel {
 
     /// The frame on screen, and the time it is from. Nil when there is none to be had, which shows a notice.
     ///
-    /// Playback stops for the read: a running software session hands out only a frame decoded again, in
-    /// 8-bit sRGB, and a running live one none at all. A readback takes well under a second. AirPlay and the
+    /// Playback stops for the read: a running software session hands out only a frame decoded again,
+    /// and a running live one none at all. A readback takes well under a second. AirPlay and the
     /// upscaler make the engine decode again anyway, which can take ten, so playback goes on after one second
     /// whether the frame is there or not. Dolby Vision always decodes and never stops.
     func captureStill() async -> (still: FrameStill, seconds: Double)? {
