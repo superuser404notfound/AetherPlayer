@@ -27,6 +27,10 @@ settings:
       ONLY_ACTIVE_ARCH: YES
     Release:
       ONLY_ACTIVE_ARCH: NO
+      # SwiftUI builds ForEach content off the main thread while something animates, and the check Swift 6
+      # puts into every main-actor closure then ends the app (seen in Sodalite,
+      # https://developer.apple.com/forums/thread/802729). Debug keeps the check, to find real mistakes.
+      OTHER_SWIFT_FLAGS: "$(inherited) -Xfrontend -disable-dynamic-actor-isolation"
 packages:
   AetherEngine:
     url: https://github.com/superuser404notfound/AetherEngine
